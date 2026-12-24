@@ -1,0 +1,188 @@
+import { create } from "zustand";
+
+export type Phase = "menu" | "playing" | "dead" | "victory";
+export type Graphics = "low" | "medium" | "high" | "ultra";
+
+export interface DialogueLine {
+  speaker: "hero" | "npc";
+  text: string;
+}
+
+export interface DialogueState {
+  npcId: string;
+  npcName: string;
+  npcColor: string;
+  lines: DialogueLine[];
+  index: number;
+  onDone?: string; // quest flag to set
+}
+
+interface GameState {
+  phase: Phase;
+  graphics: Graphics;
+  hearts: number; // halves 0..12
+  stamina: number;
+  detection: number;
+  chased: boolean;
+  sneaking: boolean;
+  sprinting: boolean;
+  grounded: boolean;
+  gnawing: boolean;
+  gnawProgress: number;
+  gnawTarget: string | null;
+  dialogue: DialogueState | null;
+  prompt: string | null;
+  promptKey: string | null;
+  compassYaw: number;
+  playerX: number;
+  playerZ: number;
+  playerY: number;
+  threatDir: number | null; // angle relative
+  quest: number;
+  seeds: number;
+  seedsTotal: number;
+  flags: Record<string, boolean>;
+  toast: string | null;
+  deaths: number;
+  timePlayed: number;
+  muted: boolean;
+  showHelp: boolean;
+  cinBar: boolean; // cinematic bars
+
+  set: (p: Partial<GameState>) => void;
+  damage: (halves: number) => void;
+  heal: (halves: number) => void;
+  startDialogue: (d: DialogueState) => void;
+  advanceDialogue: () => void;
+  setQuest: (q: number) => void;
+  addFlag: (f: string) => void;
+  addSeed: () => void;
+}
+
+export const useGame = create<GameState>((set, get) => ({
+  phase: "menu",
+  graphics: "high",
+  hearts: 12,
+  stamina: 100,
+  detection: 0,
+  chased: false,
+  sneaking: false,
+  sprinting: false,
+  grounded: true,
+  gnawing: false,
+  gnawProgress: 0,
+  gnawTarget: null,
+  dialogue: null,
+  prompt: null,
+  promptKey: null,
+  compassYaw: 0,
+  playerX: 0,
+  playerZ: 34,
+  playerY: 0,
+  threatDir: null,
+  quest: 0,
+  seeds: 0,
+  seedsTotal: 5,
+  flags: {},
+  toast: null,
+  deaths: 0,
+  timePlayed: 0,
+  muted: false,
+  showHelp: true,
+  cinBar: false,
+
+  set: (p) => set(p),
+  damage: (halves) => {
+    const { hearts, phase } = get();
+    if (phase !== "playing") return;
+    const nh = Math.max(0, hearts - halves);
+    set({ hearts: nh });
+    if (nh <= 0) {
+      set({ phase: "dead", deaths: get().deaths + 1, chased: false, detection: 0 });
+    }
+  },
+  heal: (halves) => set({ hearts: Math.min(12, get().hearts + halves) }),
+  startDialogue: (d) => set({ dialogue: { ...d, index: 0 }, cinBar: true, prompt: null }),
+  advanceDialogue: () => {
+    const d = get().dialogue;
+    if (!d) return;
+    if (d.index < d.lines.length - 1) {
+      set({ dialogue: { ...d, index: d.index + 1 } });
+    } else {
+      // done
+      const flags = { ...get().flags };
+      if (d.onDone) flags[d.onDone] = true;
+      // quest progression mapping
+      let quest = get().quest;
+      if (d.onDone === "metElder" && quest === 0) quest = 1;
+      if (d.onDone === "metMila" && quest === 2) quest = 3;
+      if (d.onDone === "metFrog") quest = Math.max(quest, 4);
+      if (d.onDone === "metSparrow" && quest < 5) quest = 5;
+      set({ dialogue: null, cinBar: false, flags, quest });
+    }
+  },
+  setQuest: (q) => set({ quest: q }),
+  addFlag: (f) => set({ flags: { ...get().flags, [f]: true } }),
+  addSeed: () => {
+    const seeds = get().seeds + 1;
+    set({ seeds });
+    if (seeds >= 3 && get().quest === 3) set({ quest: 4 });
+  },
+}));
+
+// ── Mutable refs для per-frame данных (без ре-рендеров) ──
+export const refs = {
+  player: {
+    x: 0, y: 0, z: 34,
+    vx: 0, vy: 0, vz: 0,
+    yaw: Math.PI,
+    pitch: -0.32,
+    speed: 0,
+    grounded: true,
+    underground: false,
+    inGrass: 0,
+    sneaking: false,
+    sprinting: false,
+    gnawing: false,
+    iframes: 0,
+    stepT: 0,
+    biteT: 0, // таймер анимации укуса
+    biteCd: 0, // кулдаун укуса
+    biteQueued: false, // нажатие F/ЛКМ по фронту
+  },
+  cam: { yaw: Math.PI, pitch: -0.32, dist: 5, shake: 0 },
+  keys: {} as Record<string, boolean>,
+  predators: [] as { id: string; x: number; z: number; y: number; alert: number; chasing: boolean }[],
+  interact: null as null | { kind: string; id: string; x: number; y: number; z: number; label: string },
+  gnaw: { active: false, id: null as string | null, progress: 0, shake: 0 },
+  scare: { x: 0, z: 0, t: -99 }, // укус отпугивает хищников
+  predReset: 0, // счётчик сброса хищников (смерть/рестарт)
+  collectedSeeds: new Set<string>(),
+  gnawed: new Set<string>(),
+  dialogueCam: 0, // 0 hero, 1 npc
+  threatClosest: null as null | { angle: number; dist: number },
+  objective: { x: 0, z: -92 },
+  time: 0,
+};
+
+export const QUESTS = [
+  { title: "Поговори со Старейшиной", desc: "Старый Мых ждёт у домашней норы. Нажми E рядом с ним." },
+  { title: "Прогрызи завал", desc: "В норе завал из веток. Подойди и держи F, чтобы грызть." },
+  { title: "Найди Милу", desc: "Полевая мышь Мила прячется у полого ствола в лесу." },
+  { title: "Собери 3 семечка", desc: "Семечки светятся золотом. E — подобрать. Осторожно: лисы!" },
+  { title: "Перейди ручей", desc: "У ручья живёт лягушка Ква. Поговори с ней — подскажет брод." },
+  { title: "Поднимись к пику", desc: "Воробей у тропы укажет путь. Иди на север, к свету города." },
+  { title: "Пик горы", desc: "Ты у цели! Выйди на смотровую площадку." },
+];
+
+export function objectiveFor(quest: number): { x: number; z: number; label: string } {
+  switch (quest) {
+    case 0: return { x: 2.5, z: 28.5, label: "Старейшина" };
+    case 1: return { x: 6, z: 26, label: "Завал" };
+    case 2: return { x: -9, z: 19, label: "Мила" };
+    case 3: return { x: 12, z: 10, label: "Семечки" };
+    case 4: return { x: -13, z: -19, label: "Лягушка Ква" };
+    case 5: return { x: 6, z: -50, label: "Воробей" };
+    default: return { x: 0, z: -92, label: "Пик горы" };
+  }
+}

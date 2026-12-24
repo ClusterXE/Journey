@@ -1,0 +1,157 @@
+// Процедурный звук: речь-зверёк, шаги, грызение — без внешних файлов
+import { useGame } from "./store";
+
+let ctx: AudioContext | null = null;
+let ctxFailed = false;
+function ac(): AudioContext | null {
+  if (typeof window === "undefined" || ctxFailed) return null;
+  if (!ctx) {
+    try {
+      const AC = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AC) { ctxFailed = true; return null; }
+      ctx = new AC();
+    } catch { ctxFailed = true; return null; }
+  }
+  try {
+    if (ctx.state === "suspended") ctx.resume().catch(() => {});
+  } catch { /* ignore */ }
+  return ctx;
+}
+
+function muted() {
+  try { return useGame.getState().muted; } catch { return false; }
+}
+
+export function voiceBlip(who: string, lineIndex: number) {
+  if (muted()) return;
+  const c = ac(); if (!c) return;
+  const t0 = c.currentTime;
+  // голос per персонаж
+  const base =
+    who === "elder" ? 140 :
+    who === "mila" ? 520 :
+    who === "frog" ? 110 :
+    who === "beetle" ? 300 :
+    who === "sparrow" ? 700 :
+    who === "hero" ? 420 : 400;
+  const n = 3 + ((lineIndex * 7 + base) % 4);
+  for (let i = 0; i < n; i++) {
+    const o = c.createOscillator();
+    const g = c.createGain();
+    const t = t0 + i * 0.09 + Math.random() * 0.02;
+    const f = base * (0.85 + Math.random() * 0.5) + (i % 2) * 40;
+    o.type = who === "frog" ? "sawtooth" : who === "sparrow" ? "sine" : "square";
+    o.frequency.setValueAtTime(f, t);
+    o.frequency.exponentialRampToValueAtTime(Math.max(40, f * (0.7 + Math.random() * 0.6)), t + 0.08);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.12, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.085);
+    o.connect(g).connect(c.destination);
+    o.start(t); o.stop(t + 0.1);
+  }
+}
+
+export function playStep(sneak: boolean, under: boolean) {
+  if (muted()) return;
+  const c = ac(); if (!c) return;
+  const t = c.currentTime;
+  const o = c.createOscillator();
+  const g = c.createGain();
+  o.type = "triangle";
+  o.frequency.setValueAtTime(under ? 180 + Math.random() * 40 : 260 + Math.random() * 80, t);
+  const v = sneak ? 0.03 : 0.06;
+  g.gain.setValueAtTime(v, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+  o.connect(g).connect(c.destination);
+  o.start(t); o.stop(t + 0.08);
+}
+
+export function playGnaw() {
+  if (muted()) return;
+  const c = ac(); if (!c) return;
+  const t = c.currentTime;
+  for (let i = 0; i < 2; i++) {
+    const o = c.createOscillator();
+    const g = c.createGain();
+    o.type = "sawtooth";
+    const tt = t + i * 0.07;
+    o.frequency.setValueAtTime(900 + Math.random() * 600, tt);
+    o.frequency.exponentialRampToValueAtTime(200, tt + 0.06);
+    g.gain.setValueAtTime(0.08, tt);
+    g.gain.exponentialRampToValueAtTime(0.0001, tt + 0.07);
+    o.connect(g).connect(c.destination);
+    o.start(tt); o.stop(tt + 0.08);
+  }
+}
+
+export function playJump() {
+  if (muted()) return;
+  const c = ac(); if (!c) return;
+  const t = c.currentTime;
+  const o = c.createOscillator(); const g = c.createGain();
+  o.type = "sine";
+  o.frequency.setValueAtTime(300, t);
+  o.frequency.exponentialRampToValueAtTime(620, t + 0.12);
+  g.gain.setValueAtTime(0.1, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+  o.connect(g).connect(c.destination);
+  o.start(t); o.stop(t + 0.15);
+}
+
+export function playHurt() {
+  if (muted()) return;
+  const c = ac(); if (!c) return;
+  const t = c.currentTime;
+  const o = c.createOscillator(); const g = c.createGain();
+  o.type = "sawtooth";
+  o.frequency.setValueAtTime(420, t);
+  o.frequency.exponentialRampToValueAtTime(90, t + 0.3);
+  g.gain.setValueAtTime(0.22, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
+  o.connect(g).connect(c.destination);
+  o.start(t); o.stop(t + 0.35);
+}
+
+export function playPickup() {
+  if (muted()) return;
+  const c = ac(); if (!c) return;
+  const t = c.currentTime;
+  [660, 880, 1320].forEach((f, i) => {
+    const o = c!.createOscillator(); const g = c!.createGain();
+    o.type = "sine"; const tt = t + i * 0.07;
+    o.frequency.setValueAtTime(f, tt);
+    g.gain.setValueAtTime(0.12, tt);
+    g.gain.exponentialRampToValueAtTime(0.0001, tt + 0.12);
+    o.connect(g).connect(c!.destination);
+    o.start(tt); o.stop(tt + 0.13);
+  });
+}
+
+export function playQuest() {
+  if (muted()) return;
+  const c = ac(); if (!c) return;
+  const t = c.currentTime;
+  [392, 523, 659, 784].forEach((f, i) => {
+    const o = c!.createOscillator(); const g = c!.createGain();
+    o.type = "triangle"; const tt = t + i * 0.1;
+    o.frequency.setValueAtTime(f, tt);
+    g.gain.setValueAtTime(0.12, tt);
+    g.gain.exponentialRampToValueAtTime(0.0001, tt + 0.2);
+    o.connect(g).connect(c!.destination);
+    o.start(tt); o.stop(tt + 0.22);
+  });
+}
+
+export function playGrowl() {
+  if (muted()) return;
+  const c = ac(); if (!c) return;
+  const t = c.currentTime;
+  const o = c.createOscillator(); const g = c.createGain();
+  o.type = "sawtooth";
+  o.frequency.setValueAtTime(95, t);
+  o.frequency.linearRampToValueAtTime(70, t + 0.4);
+  g.gain.setValueAtTime(0.18, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+  o.connect(g).connect(c.destination);
+  o.start(t); o.stop(t + 0.5);
+}
