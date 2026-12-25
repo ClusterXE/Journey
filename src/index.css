@@ -39,3 +39,4 @@ canvas {
 .rj-key { display: inline-block; min-width: 1.6em; padding: 0 .4em; border-radius: 99px; background: #f3ead2; color: #1b2416; text-align: center; font-weight: 700; }
 @keyframes rj-banner { 0%, 100% { opacity: 0; } 12%, 80% { opacity: 1; } }
 .rj-banner { animation: rj-banner 4.5s ease both; }
+.rj-pick { box-shadow: 0 0 14px #fff6c8; background: linear-gradient(#fff6dc, #fff6dc) top left/14px 3px no-repeat, linear-gradient(#fff6dc,#fff6dc) top left/3px 14px no-repeat, linear-gradient(#fff6dc,#fff6dc) bottom right/14px 3px no-repeat, linear-gradient(#fff6dc,#fff6dc) bottom right/3px 14px no-repeat, rgb(255 246 200 / 0.12); }

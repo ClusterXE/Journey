@@ -300,6 +300,7 @@ export function HUD() {
   const hearts = useGame((s) => s.hearts);
   const cinBar = useGame((s) => s.cinBar);
   const dialogue = useGame((s) => s.dialogue);
+  const hudMin = useGame((s) => s.hudMin);
   const toastT = useRef<number>(0);
   const [toastVisible, setToastVisible] = useState(false);
   useEffect(() => {
@@ -323,9 +324,9 @@ export function HUD() {
       <div className={`flex items-start justify-between gap-3 p-4 ${inDlg ? "pt-[14vh]" : ""}`}>
         <div className="flex w-52 flex-col gap-2">
           <Hearts />
-          {!inDlg && (
+          {!inDlg && !hudMin && (
             <>
-              <div className="flex gap-1.5">
+              <div className="flex flex-col gap-1.5">
                 <Ability icon={<Footprints className="h-3.5 w-3.5" />} active={sprinting} label="Shift — бег" />
                 <Ability icon={<EyeOff className="h-3.5 w-3.5" />} active={sneaking} label="C — крадучка" />
                 <Ability icon={<ArrowBigUp className="h-3.5 w-3.5" />} active={!grounded} label="Пробел — прыжок" />
@@ -337,8 +338,8 @@ export function HUD() {
             </>
           )}
         </div>
-        {!inDlg && <Compass />}
-        {!inDlg && (
+        {!inDlg && !hudMin && <Compass />}
+        {!inDlg && !hudMin && (
           <div className="rj flex w-52 justify-end gap-2 text-white">
             <div className="rj-slot flex h-12 items-center gap-1 px-3 text-lg">🌰 {seeds}/{seedsTotal}</div>
             <button onClick={() => set({ menu: 0 })} className="rj-slot pointer-events-auto h-12 px-3">☰ Tab</button>
@@ -346,7 +347,7 @@ export function HUD() {
         )}
       </div>
       {!inDlg && <QuestBanner key={quest} title={q.title} />}
-      {!inDlg && (
+      {!inDlg && !hudMin && (
         <div className="rj absolute right-4 bottom-4 hidden flex-col items-center gap-2 text-white md:flex">
           <div className={`flex items-center gap-2 ${chased ? "animate-pulse text-red-400" : detection > 5 ? "text-amber-200" : "opacity-60"}`}>
             <Eye className="h-5 w-5" />
@@ -354,6 +355,7 @@ export function HUD() {
               <div className="h-full bg-current" style={{ width: `${Math.min(100, detection)}%` }} />
             </div>
           </div>
+          <div className="rj-slot flex gap-2 rounded-full px-3 py-1 text-xs">☀ День　⚡ {Math.round(stamina)}</div>
           <div className={`h-40 w-40 overflow-hidden rounded-full border-2 shadow-xl ${chased ? "border-red-500" : "border-[#f3ead2]/70"}`}><MapView /></div>
           <div className="text-xs"><kbd className="rj-key">M</kbd> карта</div>
         </div>
@@ -379,9 +381,9 @@ export function HUD() {
               window.dispatchEvent(new KeyboardEvent("keydown", { key: "e", code: "KeyE" }));
             }
           }}
-          className="pointer-events-auto mx-auto mb-4 flex cursor-pointer items-center gap-2.5 rounded-2xl border border-white/20 bg-black/65 px-5 py-2.5 shadow-2xl backdrop-blur-md transition hover:bg-black/85"
+          className="rj pointer-events-auto absolute top-[62%] left-[56%] flex cursor-pointer items-center gap-3 bg-gradient-to-r from-black/80 to-transparent py-2 pr-12 pl-2"
         >
-          {promptKey && <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-300 text-lg font-black text-black shadow">{promptKey}</span>}
+          {promptKey && <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#f3ead2] text-lg font-black text-black shadow">{promptKey}</span>}
           <span className="text-sm font-semibold text-white">{prompt}</span>
         </button>
       )}

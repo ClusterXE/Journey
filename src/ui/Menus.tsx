@@ -1,5 +1,7 @@
-import { Play, RotateCcw, Mountain, Heart, Sparkles, Cpu, Leaf, Wind } from "lucide-react";
-import { useGame, refs, type Graphics } from "../game/store";
+import { useState, useEffect } from "react";
+import { Options } from "./Options";
+import { RotateCcw, Mountain, Heart } from "lucide-react";
+import { useGame, refs } from "../game/store";
 import { WORLD, groundHeight } from "../game/world";
 import { playQuest } from "../game/audio";
 import { stage } from "../game/cine";
@@ -36,68 +38,51 @@ export function resetRun(full: boolean) {
   });
 }
 
-const GFX: { id: Graphics; name: string; desc: string; icon: React.ReactNode }[] = [
-  { id: "low", name: "Быстрый", desc: "лёгкая трава • тени выкл • без шерсти", icon: <Wind className="h-4 w-4" /> },
-  { id: "medium", name: "Сбалансированный", desc: "сглаживание • тени 1024 • базовая шерсть", icon: <Leaf className="h-4 w-4" /> },
-  { id: "high", name: "Красивый", desc: "GTAO + bloom • тени 2048 • шерсть", icon: <Sparkles className="h-4 w-4" /> },
-  { id: "ultra", name: "Ультра", desc: "плотная трава и шерсть • тени 4096 • GTAO • детальные модели", icon: <Cpu className="h-4 w-4" /> },
-];
-
 export function MainMenu() {
-  const graphics = useGame((s) => s.graphics);
   const set = useGame((s) => s.set);
+  const started = useGame((s) => s.quest > 0 || s.seeds > 0 || !!s.flags.metElder);
+  const [view, setView] = useState<"main" | "options" | "help">("main");
+  const [cur, setCur] = useState(0);
+  const entries: [string, () => void][] = [
+    ...(started ? [["Продолжить", () => set({ phase: "playing" })] as [string, () => void]] : []),
+    ["Новая игра", () => { resetRun(true); set({ phase: "intro" }); playQuest(); }],
+    ["Настройки", () => setView("options")],
+    ["Управление", () => setView("help")],
+  ];
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      const n = entries.length;
+      if (e.code === "Escape") setView("main");
+      if (view !== "main") return;
+      if (e.code === "ArrowDown" || e.code === "KeyS") setCur((cur + 1) % n);
+      if (e.code === "ArrowUp" || e.code === "KeyW") setCur((cur + n - 1) % n);
+      if (e.code === "Enter") { e.preventDefault(); entries[cur][1](); }
+    };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  });
   return (
-    <div className="absolute inset-0 z-20 overflow-y-auto rj bg-gradient-to-r from-black/85 via-black/50 to-transparent">
-      <div className="flex min-h-full max-w-2xl flex-col justify-center px-8 py-10 text-left">
-        <div className="mb-2 flex items-center gap-2 rounded-full border border-amber-200/30 bg-amber-300/10 px-4 py-1 text-xs font-bold tracking-widest text-amber-200 uppercase">
-          <Mountain className="h-3.5 w-3.5" /> 3D adventure • симулятор мыши • Глава 1: Лес
+    <div className="rj absolute inset-0 z-20 overflow-y-auto text-[#f3ead2]">
+      {view === "main" ? (
+        <div className="flex min-h-full flex-col items-end justify-between bg-gradient-to-l from-[#17120c]/95 via-[#3a2d16]/50 to-transparent p-10">
+          <h1 className="text-right leading-none drop-shadow-xl">
+            <span className="block text-6xl tracking-widest md:text-8xl">RAT</span>
+            <span className="block border-t-2 border-[#ffc247] pt-2 text-4xl md:text-6xl">JOURNEY</span>
+          </h1>
+          <nav className="flex flex-col items-end gap-3 text-2xl italic">
+            {entries.map(([n, f], i) => <button key={n} onMouseEnter={() => setCur(i)} onClick={f} className={i === cur ? "text-white" : "opacity-55"}>{i === cur && "🐾 "}{n}</button>)}
+          </nav>
+          <small className="opacity-60">Глава 1: Лес</small>
         </div>
-        <h1 className="text-6xl text-[#f3ead2] drop-shadow-2xl md:text-8xl">
-          RAT <span className="bg-gradient-to-r from-amber-200 via-orange-300 to-amber-400 bg-clip-text text-transparent">JOURNEY</span>
-        </h1>
-        <p className="mt-2 text-sm font-semibold tracking-[0.3em] text-white/50 uppercase">Крысиная одиссея к Тёплому Городу</p>
-
-        <div className="mt-6 max-w-2xl rounded-2xl border border-white/10 bg-white/5 p-5 text-left backdrop-blur">
-          <p className="text-sm leading-relaxed text-amber-50/90">
-            Ты — <b className="text-amber-200">Шустрик</b>, молодой крысёнок. Каждую ночь тебе снится пик горы и тысяча тёплых огней за ним —
-            легендарный <b className="text-amber-200">Тёплый Город</b>, где зерно падает с неба, а хищников нет.
-            Лес кишит лисами, совами и змеями: один удар почти смертелен. Крадись по густой траве, грызи преграды,
-            говори с мирной живностью — и дойди до пика, чтобы увидеть город своими глазами.
-          </p>
-          <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-white/70 md:grid-cols-4">
-            <div className="rounded-lg bg-black/40 p-2"><b className="text-white">WASD / стрелки</b><br />движение (без инверсии: D — вправо)</div>
-            <div className="rounded-lg bg-black/40 p-2"><b className="text-white">Shift / C</b><br />бег / крадучка (Ctrl тоже)</div>
-            <div className="rounded-lg bg-black/40 p-2"><b className="text-white">Space / F</b><br />прыжок / грызть (держать)</div>
-            <div className="rounded-lg bg-black/40 p-2"><b className="text-white">E / ЛКМ</b><br />говорить / брать</div>
-          </div>
-          <p className="mt-2 text-[11px] text-white/50">Управление без инверсии, работает на русской и английской раскладке. Мышь вверх — взгляд вверх.</p>
+      ) : (
+        <div className="flex min-h-full flex-col justify-center gap-6 bg-black/80 p-6 backdrop-blur-md">
+          <h2 className="text-center text-3xl italic">{view === "options" ? "Настройки" : "Управление"}</h2>
+          {view === "options" ? <Options /> : (
+            <p className="mx-auto whitespace-pre-line text-center text-lg leading-loose">{"WASD — движение\nShift — бег, C — крадучка, Пробел — прыжок\nF — грызть, E — говорить и брать\nTab / I — припасы, M — карта"}</p>
+          )}
+          <button onClick={() => setView("main")} className="self-end"><kbd className="rj-key">Esc</kbd> Назад</button>
         </div>
-
-        <div className="mt-5 w-full max-w-2xl">
-          <div className="mb-2 text-xs font-black tracking-widest text-white/60 uppercase">Уровень графики</div>
-          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-            {GFX.map((g) => (
-              <button
-                key={g.id}
-                onClick={() => set({ graphics: g.id })}
-                className={`rounded-xl border p-3 text-left transition-all ${graphics === g.id ? "border-amber-300 bg-amber-300/15 shadow-[0_0_20px_rgba(252,211,77,0.3)]" : "border-white/10 bg-white/5 hover:bg-white/10"}`}
-              >
-                <div className="flex items-center gap-1.5 text-sm font-bold text-white">{g.icon}{g.name}</div>
-                <div className="mt-1 text-[11px] leading-snug text-white/60">{g.desc}</div>
-              </button>
-            ))}
-          </div>
-          <p className="mt-2 text-[11px] text-white/40">Ультра: сглаженные модели со скелетом, многослойная шерсть, PBR-материалы, GTAO и мягкий отражённый свет от окружения (упрощённая замена DDGI).</p>
-        </div>
-
-        <button
-          onClick={() => { resetRun(true); set({ phase: "intro" }); playQuest(); }}
-          className="group mt-7 flex items-center gap-3 rounded-2xl bg-gradient-to-r from-amber-300 to-orange-400 px-10 py-4 text-xl font-black text-black shadow-[0_10px_40px_rgba(251,146,60,0.5)] transition-transform hover:scale-105"
-        >
-          <Play className="h-6 w-6 fill-black" /> Начать путь
-        </button>
-        <div className="mt-3 text-xs text-white/40">Клик по игре захватывает мышь • Esc — освободить • Масштаб мира: ты размером с жёлудь</div>
-      </div>
+      )}
     </div>
   );
 }

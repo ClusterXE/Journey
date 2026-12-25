@@ -79,11 +79,11 @@ export function Player({ furLevel }: { furLevel: string }) {
     const onMove = (e: MouseEvent) => {
       const locked = (document as any).pointerLockElement === canvas;
       if (locked) {
-        refs.cam.yaw -= e.movementX * 0.0026;
-        refs.cam.pitch = THREE.MathUtils.clamp(refs.cam.pitch - e.movementY * 0.0022, -1.1, 0.5);
+        refs.cam.yaw -= e.movementX * 0.0026 * useGame.getState().sens;
+        refs.cam.pitch = THREE.MathUtils.clamp(refs.cam.pitch - e.movementY * 0.0022 * useGame.getState().sens * (useGame.getState().invertY ? -1 : 1), -1.1, 0.5);
       } else if (dragging) {
         refs.cam.yaw -= (e.clientX - lx) * 0.005;
-        refs.cam.pitch = THREE.MathUtils.clamp(refs.cam.pitch - (e.clientY - ly) * 0.004, -1.1, 0.5);
+        refs.cam.pitch = THREE.MathUtils.clamp(refs.cam.pitch - (e.clientY - ly) * 0.004 * (useGame.getState().invertY ? -1 : 1), -1.1, 0.5);
         lx = e.clientX; ly = e.clientY;
       }
     };
