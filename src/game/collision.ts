@@ -1,3 +1,4 @@
+import { rail } from "./gorge";
 // Столкновения на поверхности и в гротах.
 import { TREES, ROCKS, LOGS, STUMP, PROPS, NPC_SPOTS, WORLD, groundHeight, clamp } from "./world";
 import { caveWalkable } from "./cave";
@@ -63,7 +64,8 @@ export function collide(p: Body, nx: number, ny: number, nz: number) {
     }
   }
   const b = WORLD.bounds;
-  return { x: clamp(nx, b.x0, b.x1), z: clamp(nz, b.z0, b.z1), hidden };
+  const r = rail(p, clamp(nx, b.x0, b.x1), clamp(nz, b.z0, b.z1));
+  return { ...r, hidden };
 }
 
 /** радиусы тел собеседников на поверхности (подземный жук — отдельно, он под землёй) */

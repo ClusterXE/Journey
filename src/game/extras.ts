@@ -56,7 +56,7 @@ export function villagerDialogue(name: string, x: number, z: number, flags: Reco
     onDone = `done_${name}`;
   } else {
     turn[name] = (turn[name] ?? -1) + 1;
-    lines = [npc(f.small[turn[name] % f.small.length]), ask(["Береги себя.", "И ты, Шустрик."], ["Что нового?", "Говорят, кто-то оставил в лесу исписанные листки."])];
+    lines = [npc(f.small[turn[name] % f.small.length]), ask(["Береги себя.", "И ты, Пип."], ["Что нового?", "Говорят, кто-то оставил в лесу исписанные листки."])];
   }
   if (name === "Пим" && flags["met_Пим"]) onDone = "playPim";
   return { npcId: "villager", npcName: name, npcColor: "#c9d98a", lines, onDone };

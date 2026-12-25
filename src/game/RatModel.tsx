@@ -1,12 +1,14 @@
+import * as THREE from "three";
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { refs, useGame } from "./store";
 import { createRatRig, defaultInput, PALETTES } from "./models/ratRig";
 
-// Шустрик: скелет + скиннинг, ходьба на задних лапах, галоп на четырёх при ускорении
+// Пип: скелет + скиннинг, ходьба на задних лапах, галоп на четырёх при ускорении
 export function RatModel({ furLevel }: { furLevel: string }) {
   const rat = useMemo(() => createRatRig(furLevel, PALETTES.hero, "hero", true), [furLevel]);
   const input = useRef(defaultInput());
+  const roll = useRef<THREE.Group>(null);
   useEffect(() => () => rat.dispose(), [rat]);
 
   useFrame((state, dtRaw) => {
@@ -42,7 +44,13 @@ export function RatModel({ furLevel }: { furLevel: string }) {
       inp.crouch = g.dialogue.npcId === "beetle" ? 0.65 : 0;
     }
     rat.update(dt, state.clock.elapsedTime, inp);
+    // приземление после двойного прыжка — перекат
+    if (p.doubled && p.grounded) { p.doubled = false; p.rollT = 0.45; }
+    p.rollT = Math.max(0, p.rollT - dt);
+    const a = p.rollT ? (1 - p.rollT / 0.45) * Math.PI * 2 : 0;
+    roll.current?.rotation.set(a, 0, 0);
+    roll.current?.position.set(0, 0.45 * (1 - Math.cos(a)), -0.45 * Math.sin(a));
   });
 
-  return <primitive object={rat.rig.group} />;
+  return <group ref={roll}><primitive object={rat.rig.group} /></group>;
 }

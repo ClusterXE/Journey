@@ -26,7 +26,7 @@ export function Terrain({ graphics }: { graphics: string }) {
 
   const geo = useMemo(() => {
     const xs = axis(-86, 86, step, 330);
-    const zs = axis(-112, 98, step, 330);
+    const zs = axis(-150, 98, step, 330);
     const nx = xs.length, nz = zs.length;
     const pos = new Float32Array(nx * nz * 3);
     const splat = new Float32Array(nx * nz * 4);

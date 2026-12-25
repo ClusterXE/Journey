@@ -7,7 +7,7 @@ export const DIALOGUES: Record<string, Omit<DialogueState, "index">> = {
     npcColor: "#d8b26a",
     onDone: "metElder",
     lines: [
-      { speaker: "npc", text: "О… ещё один шустрый нос. Ты ведь Шустрик, да? Внук Полевой?", emote: "explain" },
+      { speaker: "npc", text: "О… ещё один шустрый нос. Ты ведь Пип, да? Внук Полевой?", emote: "explain" },
       { speaker: "hero", text: "Да, дедушка Мых! Мне снится один и тот же сон — горы на севере. Будто они меня зовут!", emote: "excited" },
       { speaker: "npc", text: "Горы… Отец твой тоже о них мечтал. За один день туда не ходят, малыш.", emote: "think" },
       { speaker: "hero", text: "Тогда для начала дойду до подножия. Через лес и ручей!", emote: "determined" },
@@ -36,7 +36,7 @@ export const DIALOGUES: Record<string, Omit<DialogueState, "index">> = {
     onDone: "metMila",
     lines: [
       { speaker: "hero", text: "Мила! Ты жива! Я думал, сова унесла тебя в прошлую луну.", emote: "excited" },
-      { speaker: "npc", text: "Шустрик! Чуть не унесла. Я теперь умею слушать небо: если тень мелькнула — падай в траву и замри!", emote: "laugh" },
+      { speaker: "npc", text: "Пип! Чуть не унесла. Я теперь умею слушать небо: если тень мелькнула — падай в траву и замри!", emote: "laugh" },
       { speaker: "npc", text: "Ты правда идёшь к Пику? Возьми мою суму для семечек. Собери ТРИ семечка — дорога на гору долгая, без еды пропадёшь.", emote: "explain" },
       { speaker: "hero", text: "Три семечка… А где их искать? В лесу же Рыжий…", emote: "think" },
       { speaker: "npc", text: "Одно — в нашей норе, остальные — вдоль тропы. БЕГИ быстро на [Shift], но следи за полоской СТАМИНЫ. Прыгай на [Space].", emote: "point", react: "think" },
@@ -73,7 +73,7 @@ export const DIALOGUES: Record<string, Omit<DialogueState, "index">> = {
   },
   peak: {
     npcId: "peak",
-    npcName: "Шустрик",
+    npcName: "Пип",
     npcColor: "#cfe8ff",
     onDone: "sawCity",
     lines: [

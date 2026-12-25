@@ -18,6 +18,29 @@ function ac(): AudioContext | null {
   return ctx;
 }
 
+const samples: Record<string, HTMLAudioElement> = {};
+for (const n of ["step", "gnaw", "jump", "hurt", "pickup", "quest", "growl", "splash", "forest"]) {
+  if (typeof Audio === "undefined") break;
+  const a = new Audio(`./sounds/${n}.mp3`);
+  a.addEventListener("canplaythrough", () => { samples[n] = a; }, { once: true });
+}
+function sample(name: string, volume: number, seconds: number) {
+  const base = samples[name];
+  if (!base) return false;
+  const a = base.cloneNode() as HTMLAudioElement;
+  a.volume = volume;
+  a.play().catch(() => {});
+  setTimeout(() => a.pause(), seconds * 1000);
+  return true;
+}
+let forest: HTMLAudioElement | null = null;
+if (typeof window !== "undefined") setInterval(() => {
+  if (!forest && samples.forest) { forest = samples.forest; forest.loop = true; forest.volume = 0.25; }
+  if (!forest) return;
+  if (muted() || useGame.getState().phase === "menu") forest.pause();
+  else if (forest.paused) forest.play().catch(() => {});
+}, 1000);
+
 function muted() {
   try { return useGame.getState().muted; } catch { return false; }
 }
@@ -56,6 +79,7 @@ export function voiceBlip(who: string, lineIndex: number, length = 0) {
 
 export function playStep(sneak: boolean, under: boolean) {
   if (muted()) return;
+  if (muted() || sample("step", 0.25, 0.35)) return;
   const c = ac(); if (!c) return;
   const t = c.currentTime;
   const o = c.createOscillator();
@@ -71,6 +95,7 @@ export function playStep(sneak: boolean, under: boolean) {
 
 export function playGnaw() {
   if (muted()) return;
+  if (muted() || sample("gnaw", 0.5, 0.5)) return;
   const c = ac(); if (!c) return;
   const t = c.currentTime;
   for (let i = 0; i < 2; i++) {
@@ -89,6 +114,7 @@ export function playGnaw() {
 
 export function playJump() {
   if (muted()) return;
+  if (muted() || sample("jump", 0.4, 0.8)) return;
   const c = ac(); if (!c) return;
   const t = c.currentTime;
   const o = c.createOscillator(); const g = c.createGain();
@@ -103,6 +129,7 @@ export function playJump() {
 
 export function playHurt() {
   if (muted()) return;
+  if (muted() || sample("hurt", 0.6, 1.2)) return;
   const c = ac(); if (!c) return;
   const t = c.currentTime;
   const o = c.createOscillator(); const g = c.createGain();
@@ -117,6 +144,7 @@ export function playHurt() {
 
 export function playPickup() {
   if (muted()) return;
+  if (muted() || sample("pickup", 0.5, 1.5)) return;
   const c = ac(); if (!c) return;
   const t = c.currentTime;
   [660, 880, 1320].forEach((f, i) => {
@@ -132,6 +160,7 @@ export function playPickup() {
 
 export function playQuest() {
   if (muted()) return;
+  if (muted() || sample("quest", 0.5, 3)) return;
   const c = ac(); if (!c) return;
   const t = c.currentTime;
   [392, 523, 659, 784].forEach((f, i) => {
@@ -147,6 +176,7 @@ export function playQuest() {
 
 export function playGrowl() {
   if (muted()) return;
+  if (muted() || sample("growl", 0.6, 2)) return;
   const c = ac(); if (!c) return;
   const t = c.currentTime;
   const o = c.createOscillator(); const g = c.createGain();
@@ -161,6 +191,7 @@ export function playGrowl() {
 
 export function playSplash() {
   if (muted()) return;
+  if (muted() || sample("splash", 0.4, 1.2)) return;
   const c = ac(); if (!c) return;
   const t = c.currentTime;
   const len = Math.floor(c.sampleRate * 0.45);

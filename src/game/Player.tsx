@@ -1,3 +1,6 @@
+import { cx, END_Z, CAIRNS } from "./gorge";
+import { PLATFORMS, BLIGHTS, biteBlight } from "./blight";
+import "./cines";
 import { storyDialogue, villagerDialogue, live, LOOT } from "./extras";
 import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
@@ -67,6 +70,8 @@ export function Player({ furLevel }: { furLevel: string }) {
           p.vy = p.sneaking ? 5 : 6.8;
           p.grounded = false;
           playJump();
+        } else if (!e.repeat && !p.doubled && useGame.getState().phase === "playing" && !useGame.getState().dialogue) {
+          p.vy = 7.5; p.doubled = true; playJump();
         }
         e.preventDefault();
       }
@@ -256,7 +261,12 @@ export function Player({ furLevel }: { furLevel: string }) {
       nx = c.x; nz = c.z;
     }
 
-    const floorY = p.underground ? burrowFloor(nx, nz) : groundHeight(nx, nz);
+    let floorY = p.underground ? burrowFloor(nx, nz) : groundHeight(nx, nz);
+    if (!p.underground)
+      for (const f of PLATFORMS) {
+        const top = groundHeight(f.x, f.z) + f.h;
+        if (top > floorY && p.y >= top - 0.3 && Math.hypot(nx - f.x, nz - f.z) < f.r) floorY = top;
+      }
     const wasGrounded = p.grounded;
     if (ny <= floorY) { ny = floorY; p.vy = 0; p.grounded = true; }
     // на спуске по склону лапы «прилипают» к земле — иначе крысёнок парит и дёргает анимацию полёта
@@ -310,13 +320,17 @@ export function Player({ furLevel }: { furLevel: string }) {
     }
     // лужица в гроте — попить воды (стамина + капля здоровья)
     if (p.underground) consider("drink", "puddle", LAKE.x, 0, LAKE.z, "Попить из подземного озера", LAKE.r + 1);
-    const peakD = Math.hypot(p.x - 0, p.z + 61);
+    const peakD = Math.hypot(p.x - cx(END_Z), p.z - END_Z);
+    CAIRNS.forEach(([x, z, lift], i) => !st.flags[`cairn${i}`] && !p.underground && Math.abs(p.y - groundHeight(x, z) - lift) < 1.5 && consider("cairn", String(i), x, p.y, z, "Зажечь пирамидку", 1.8));
     if (!p.underground) {
       for (const [n, f] of Object.entries(live.folk)) consider("folk", n, f.x, groundHeight(f.x, f.z), f.z, `Поговорить: ${n}`, 2.2);
       for (const l of LOOT) if (!st.flags[l.id]) consider("loot", l.id, l.x, groundHeight(l.x, l.z), l.z, `Взять ${l.name}`, 2.2);
+      BLIGHTS.forEach(([x, z], i) => !st.flags[`blight${i}`] && consider("blight", String(i), x, groundHeight(x, z), z, "Прогрызть гниль", 2.8));
+      const top = PLATFORMS[PLATFORMS.length - 1], ty = groundHeight(top.x, top.z) + top.h;
+      if (!st.flags.heart && Math.abs(p.y - ty) < 1) consider("heart", "heart", top.x, ty, top.z, "Взять сердце леса", 1.8);
       live.moles.forEach((m, i) => m.up && consider("mole", String(i), m.x, groundHeight(m.x, m.z), m.z, "Поймать крота", 2));
     }
-    if (!p.underground && peakD < 6 && st.quest >= 5) consider("peak", "peak", 0, groundHeight(0, -61), -61, "Осмотреться", 5);
+    if (!p.underground && peakD < 6 && st.quest >= 5) consider("peak", "peak", cx(END_Z), groundHeight(cx(END_Z), END_Z), END_Z, "Осмотреться", 5);
     const cur: Interact | null = holder.best;
     refs.interact = cur as any;
 
@@ -340,7 +354,16 @@ export function Player({ furLevel }: { furLevel: string }) {
           const flags = { ...st.flags, [cur.id]: true };
           playPickup();
           st.set({ flags, toast: "Находка спрятана в суму" });
-          if (cur.id.startsWith("page") && flags.page1 && flags.page2 && flags.page3) st.set({ scene: "stash" });
+        } else if (cur.kind === "blight") {
+          playGnaw(); biteBlight(Number(cur.id));
+        } else if (cur.kind === "heart") {
+          playPickup();
+          st.set({ flags: { ...st.flags, heart: true } });
+        } else if (cur.kind === "cairn") {
+          const flags = { ...st.flags, [`cairn${cur.id}`]: true };
+          const n = [0, 1, 2].filter((i) => flags[`cairn${i}`]).length;
+          playPickup();
+          st.set({ flags, toast: n < 3 ? `Пирамидка горит: ${n}/3` : "Корни расступаются!" });
         } else if (cur.kind === "mole") {
           const flags = { ...st.flags, [`mole${cur.id}`]: true };
           const n = [0, 1, 2].filter((i) => flags[`mole${i}`]).length;
@@ -530,7 +553,7 @@ export function Player({ furLevel }: { furLevel: string }) {
       }
     }
 
-    if (st.flags.sawCity && !st.flags.ending) st.set({ scene: "ending", flags: { ...st.flags, ending: true } });
+    
 
     if (group.current) {
       group.current.position.set(p.x, p.y, p.z);

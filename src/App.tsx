@@ -1,4 +1,3 @@
-import { Tale } from "./ui/Tale";
 import { PimGame } from "./ui/PimGame";
 import { Suspense } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
@@ -19,7 +18,7 @@ import { DDGI } from "./game/gfx/DDGI";
 import { IconDefs } from "./ui/icons";
 
 /**
- * Главное меню — неподвижный кадр: камера стоит сзади-слева от Шустрика и смотрит на пик горы,
+ * Главное меню — неподвижный кадр: камера стоит сзади-слева от Пипа и смотрит на пик горы,
  * крысёнок справа в кадре (слева — меню). Никаких облётов: поза выставляется каждый кадр одинаково.
  */
 function MenuShot() {
@@ -37,7 +36,7 @@ function MenuShot() {
     const yaw = p.underground ? Math.PI : p.yaw;
     const gy = groundHeight(ax, az);
     if (!p.underground) {
-      // Шустрик стоит на земле и не двигается
+      // Пип стоит на земле и не двигается
       p.y = gy; p.vx = p.vy = p.vz = 0; p.speed = 0;
       p.sprinting = false; p.runPose = false; p.grounded = true;
     }
@@ -74,15 +73,14 @@ function Scene() {
 }
 
 function Overlays() {
-  const scene = useGame((s) => s.scene);
   const mini = useGame((s) => s.mini);
-  return scene ? <Tale key={scene} scene={scene} /> : mini ? <PimGame /> : null;
+  return mini ? <PimGame /> : null;
 }
 
 export default function App() {
   const phase = useGame((s) => s.phase);
   const graphics = useGame((s) => s.graphics);
-  const paused = useGame((s) => s.menu !== null || s.mini || s.scene !== null);
+  const paused = useGame((s) => s.menu !== null || s.mini);
   const max = graphics === "low" ? 0.75 : graphics === "medium" ? 1 : graphics === "high" ? 1.35 : 1.5;
   const dpr = Math.min(max, window.devicePixelRatio || 1);
 

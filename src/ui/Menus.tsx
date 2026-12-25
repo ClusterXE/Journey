@@ -89,7 +89,7 @@ function ChapterPanel({ started }: { started: boolean }) {
   return (
     <Panel title="Глава 1 — Лес" icon="mountain">
       <p className="mb-4 text-[15px] leading-relaxed opacity-90">
-        Шустрик — крысёнок из домашней норы. Дедушка Мых рассказывал о Тёплом Городе за горой. Проберись через траву, подземные
+        Пип — крысёнок из домашней норы. Дедушка Мых рассказывал о Тёплом Городе за горой. Проберись через траву, подземные
         норы и дупла к пику, где виден город, — и не попадайся хищникам.
       </p>
       {started ? (
@@ -132,7 +132,7 @@ function HelpPanel() {
           </li>
         ))}
       </ul>
-      <p className="mt-3 text-xs italic opacity-70">Если силы на нуле, Шустрик остаётся в беговой стойке, но идёт шагом, пока дыхание не восстановится.</p>
+      <p className="mt-3 text-xs italic opacity-70">Если силы на нуле, Пип остаётся в беговой стойке, но идёт шагом, пока дыхание не восстановится.</p>
     </Panel>
   );
 }
@@ -199,7 +199,7 @@ export function MainMenu() {
               <span className="text-xs tracking-[0.35em] text-[#ffc247] uppercase">3D adventure</span>
             </div>
             <h1 className="leading-none drop-shadow-[0_4px_18px_rgba(0,0,0,0.8)]">
-              <span className="block text-7xl tracking-[0.2em]">RAT</span>
+              <span className="block text-7xl tracking-[0.2em]">PIP</span>
               <span className="mt-1 block border-t-2 border-[#ffc247] pt-2 text-4xl tracking-[0.12em]">JOURNEY</span>
             </h1>
             <p className="mt-3 flex items-center gap-2 text-sm italic opacity-80"><Icon name="leaf" className="h-4 w-4" /> Маленький путь к большой горе</p>
@@ -224,7 +224,7 @@ export function MainMenu() {
 
           <footer className="flex flex-col gap-1 text-xs opacity-70">
             <span className="flex items-center gap-1.5"><Icon name="up" className="h-3 w-3" /><Icon name="down" className="h-3 w-3" /> выбор · <kbd className="rj-key">Enter</kbd> принять · <kbd className="rj-key">Esc</kbd> назад</span>
-            <span>Rat Journey · Глава 1</span>
+            <span>Pip Journey · Глава 1</span>
           </footer>
         </div>
 
@@ -239,7 +239,7 @@ export function MainMenu() {
           {view === "about" && <AboutPanel />}
           {view === "confirm" && (
             <Panel title="Начать заново?" icon="warning">
-              <p className="mb-5 leading-relaxed opacity-90">Текущий прогресс — семечки, задания и найденные места — будет потерян. Шустрик снова проснётся в домашней норе.</p>
+              <p className="mb-5 leading-relaxed opacity-90">Текущий прогресс — семечки, задания и найденные места — будет потерян. Пип снова проснётся в домашней норе.</p>
               <div className="flex gap-3">
                 <button onClick={newGame} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-300 to-orange-400 py-3 font-bold text-black hover:brightness-110"><Icon name="sprout" className="h-5 w-5" /> Начать</button>
                 <button onClick={() => setView("main")} className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-white/20 py-3 hover:bg-white/10"><Icon name="close" className="h-4 w-4" /> Отмена</button>

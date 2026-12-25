@@ -76,7 +76,6 @@ interface GameState {
   startDialogue: (d: DialogueState) => void;
   advanceDialogue: () => void;
   chooseLine: (i: number) => void;
-  scene: string | null; // рисованная вставка
   mini: boolean;
   setQuest: (q: number) => void;
   addFlag: (f: string) => void;
@@ -144,7 +143,6 @@ export const useGame = create<GameState>((set, get) => ({
   },
   heal: (halves) => set({ hearts: Math.min(12, get().hearts + halves) }),
   startDialogue: (d) => set({ dialogue: { ...d, index: 0 }, cinBar: true, prompt: null }),
-  scene: null,
   mini: false,
   chooseLine: (i) => {
     const d = get().dialogue;
@@ -196,6 +194,8 @@ export const refs = {
     vx: 0, vy: 0, vz: 0,
     yaw: Math.PI,
     pitch: -0.32,
+    doubled: false,
+    rollT: 0,
     speed: 0,
     grounded: true,
     underground: false,
@@ -250,7 +250,7 @@ export function objectiveFor(quest: number): { x: number; z: number; label: stri
     case 3: return { x: 12, z: 10, label: "Семечки" };
     case 4: return { x: -13, z: -19, label: "Лягушка Ква" };
     case 5: return { x: 3, z: -48.5, label: "Воробей" };
-    default: return { x: 0, z: -61, label: "Пик горы" };
+    default: return { x: 0, z: -136, label: "Пик горы" };
   }
 }
 

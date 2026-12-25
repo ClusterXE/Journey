@@ -7,7 +7,7 @@ export const WORLD = {
   spawn: { x: 0, z: 34 },
   cityPos: { x: 0, z: -165 },
   /** игровая область поверхности */
-  bounds: { x0: -78, x1: 78, z0: -64, z1: 90 },
+  bounds: { x0: -78, x1: 78, z0: -140, z1: 90 },
 };
 
 export function clamp(v: number, a: number, b: number) {
@@ -104,6 +104,14 @@ function rawHeight(x: number, z: number): number {
   const out = Math.hypot(Math.max(Math.abs(x) - 82, 0), Math.max(z - 94, 0));
   if (out > 0) h += smoothstep(0, 70, out) * (fbm2(x * 0.022, z * 0.022) * 17 - 3);
 
+  // ущелье за подножием: ровное дно, крутые стены, пропасть с водой
+  const off = Math.abs(x - Math.sin((z + 64) * 0.07) * 5);
+  const k = smoothstep(56, 66, -z) * (1 - smoothstep(18, 32, off));
+  if (k > 0) {
+    let t = 0.4 + Math.max(0, -64 - z) * 0.045 + smoothstep(5.5, 10, off) * 8;
+    t -= 2.5 * smoothstep(77.4, 78, -z) * (1 - smoothstep(90, 90.6, -z)) * (1 - smoothstep(6, 7, off));
+    h = lerp(h, t, k);
+  }
   return h;
 }
 
@@ -184,6 +192,9 @@ export const ROCKS: { x: number; z: number; s: number }[] = [
 
 /** полые брёвна: сквозные тоннели */
 export const LOGS = [
+  // поваленные деревья: препятствия и обходы
+  { x: 11, z: 6, rot: 0.6, len: 7, r: 0.9 }, { x: -20, z: -34, rot: 1.4, len: 8, r: 1 },
+  { x: 30, z: 36, rot: -0.3, len: 6, r: 0.8 }, { x: -12, z: 66, rot: 1.1, len: 7, r: 0.9 },
   { x: -4.5, z: 13.5, rot: 0.25, len: 6.5, r: 1.15 },
   { x: 16, z: -5, rot: 1.35, len: 6, r: 1.1 },
   { x: -36, z: 22, rot: -0.7, len: 8, r: 1.3 },
@@ -304,7 +315,7 @@ export const TREES: TreeDef[] = (() => {
     const pine = z < -34 ? rand() < 0.75 : rand() < 0.18;
     list.push({ x, z, s, hollow: false, kind: birch ? "birch" : pine ? "pine" : "oak" });
   }
-  return list;
+  return list.filter((t) => t.z > -60 || Math.abs(t.x - Math.sin((t.z + 64) * 0.07) * 5) > 13);
 })();
 
 // Густая трава для скрытности (круги)

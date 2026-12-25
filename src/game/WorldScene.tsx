@@ -15,6 +15,9 @@ import { blendWithGround } from "./gfx/geometry";
 import { Biomes } from "./Biomes";
 import { Villagers } from "./Villagers";
 import { Secrets } from "./Secrets";
+import { Forest } from "./Forest";
+import { OldGrove } from "./OldGrove";
+import { Gorge } from "./Gorge";
 import { fbm2 } from "./noise";
 import { refs, useGame } from "./store";
 
@@ -258,6 +261,9 @@ export function World({ graphics }: { graphics: string }) {
         <Biomes graphics={graphics} />
         <Villagers />
         <Secrets />
+        <Forest graphics={graphics} />
+        <OldGrove />
+        <Gorge />
         <Horizon graphics={graphics} />
         <Portals />
         <Stream />

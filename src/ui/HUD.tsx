@@ -153,7 +153,7 @@ function useTypewriter(text: string, who: "hero" | "npc", voice: string, key: st
 // ── Пролог: субтитры и киноплашки ──
 function IntroOverlay() {
   const index = useGame((s) => s.introLine);
-  const who = INTRO[index]?.who ?? "Шустрик";
+  const who = INTRO[index]?.who ?? "Пип";
   const narr = who === "Рассказчик";
   const text = INTRO[index]?.text ?? "";
   const { shown, done, finish } = useTypewriter(text, narr ? "npc" : "hero", narr ? "npc" : "hero", `intro-${index}`);
@@ -256,7 +256,7 @@ function DialogueBox() {
               className="rounded-full px-3 py-1 text-xs font-black tracking-wide uppercase"
               style={{ background: isHero ? "#6e5c50" : dlg.npcColor, color: "#14100c" }}
             >
-              {isHero ? "Шустрик" : dlg.npcName}
+              {isHero ? "Пип" : dlg.npcName}
             </span>
             {!done && <Icon name="volume" className="h-4 w-4 animate-pulse text-white/60" />}
           </div>

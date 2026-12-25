@@ -42,6 +42,7 @@ export function beginStage(npcId: string) {
   const p = refs.player;
   stage.key = npcId;
   stage.lineKey = -1;
+  if (npcId === "cine") return;
   if (npcId === "peak") {
     stage.hx = p.x; stage.hz = p.z; stage.nx = p.x; stage.nz = p.z - 3;
     return;
@@ -85,7 +86,14 @@ export function dialogueCamera(camera: THREE.PerspectiveCamera, dlg: DialogueSta
   const heroY = p.y + (dlg.npcId === "beetle" ? 0.82 : 1.02);
   const push = Math.min(1, stage.lineT / 6) * 0.09; // медленный наезд
 
-  if (dlg.npcId === "peak") {
+  if (dlg.npcId === "cine") {
+    // облёт вокруг Пипа: на каждую реплику свой план с медленным движением
+    const [ang, dist, up] = [[2.4, 5.5, 2.6], [0.5, 2.2, 1.1], [-1.5, 3.4, 1.6], [3.1, 7, 3.8]][dlg.index % 4];
+    const a = p.yaw + ang + stage.lineT * 0.06;
+    camPos.set(p.x + Math.sin(a) * dist, p.y + up, p.z + Math.cos(a) * dist);
+    look.set(p.x, p.y + 0.6, p.z);
+    if (p.z < -55 && dlg.index % 4 === 3) look.set(0, 25, -230);
+  } else if (dlg.npcId === "peak") {
     if (speakingHero) {
       camPos.set(p.x + 1.3, p.y + 1.25, p.z - 2.2);
       look.set(p.x, p.y + 0.55, p.z);
@@ -167,7 +175,7 @@ export const INTRO: Shot[] = [
   { dur: 6.2, text: "Он пошёл к луже в гроте — умыться и сделать вид, что ничего не снилось.", who: "Рассказчик", emote: "wash", crouch: 1, ripple: 1, cam: [[2.7, 0.95, 1.1], [2.1, 0.85, 0.7]], look: [[0, 0.5, 1.45], [0, 0.55, 1.4]] },
   { dur: 6, text: "Умылся. Вода ледяная. Значит, я не сплю… наверное.", emote: "wash", crouch: 1, ripple: 0.8, cam: [[-1.5, 0.95, 0.2], [-1.25, 0.95, 0.5]], look: [[0, 0.6, 1.5], [0, 0.65, 1.5]] },
   { dur: 7, text: "Кто это там, в луже? Уши мои. Усы мои. А взгляд… какой-то чужой.", emote: "reflect", crouch: 0.8, ripple: 0.06, cam: [[0.6, 1.75, -2.9], [0.35, 1.5, -2.45]], look: [[0, 0.12, 0.7], [0, 0.12, 0.75]] },
-  { dur: 7.2, text: "Эй, Шустрик. Отец твой тоже подолгу смотрел в эту лужу.", who: "Рассказчик", emote: "shrug", crouch: 0.25, ripple: 0.05, cam: [[-2.6, 1.3, 2.6], [-2.2, 1.2, 1.2]], look: [[0, 0.3, 1.35], [0, 0.35, 1.4]] },
+  { dur: 7.2, text: "Эй, Пип. Отец твой тоже подолгу смотрел в эту лужу.", who: "Рассказчик", emote: "shrug", crouch: 0.25, ripple: 0.05, cam: [[-2.6, 1.3, 2.6], [-2.2, 1.2, 1.2]], look: [[0, 0.3, 1.35], [0, 0.35, 1.4]] },
   { dur: 7.5, text: "Ты кто? …Ладно. И что он там высмотрел?", emote: "sad", crouch: 0.55, ripple: 0.05, cam: [[0.95, 2.3, 2.9], [0.6, 1.9, 2.55]], look: [[0, 0, 0.6], [0, 0, 0.75]] },
   { dur: 7.2, text: "То же, что и ты: вопрос. Ответа лужи не дают.", who: "Рассказчик", emote: "think", crouch: 0.3, ripple: 0.08, cam: [[1.1, 1.05, 0], [0.7, 1.05, 0.25]], look: [[0, 0.58, 1.6], [0, 0.62, 1.6]] },
   { dur: 7.5, text: "Дед говорит: мышиное дело — прятаться. Но всю жизнь… ради чего?", emote: "explain", crouch: 0.1, ripple: 0.12, cam: [[2.6, 0.55, -0.4], [2.2, 0.6, 0.6]], look: [[0, 0.42, 1.55], [0, 0.48, 1.55]] },
