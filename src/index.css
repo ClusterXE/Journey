@@ -40,3 +40,10 @@ canvas {
 @keyframes rj-banner { 0%, 100% { opacity: 0; } 12%, 80% { opacity: 1; } }
 .rj-banner { animation: rj-banner 4.5s ease both; }
 .rj-pick { box-shadow: 0 0 14px #fff6c8; background: linear-gradient(#fff6dc, #fff6dc) top left/14px 3px no-repeat, linear-gradient(#fff6dc,#fff6dc) top left/3px 14px no-repeat, linear-gradient(#fff6dc,#fff6dc) bottom right/14px 3px no-repeat, linear-gradient(#fff6dc,#fff6dc) bottom right/3px 14px no-repeat, rgb(255 246 200 / 0.12); }
+.tale-page { animation: tale-in 1.2s ease both; }
+.tale-bob { animation: tale-bob 2.4s ease-in-out infinite; }
+.tale-tail { animation: tale-bob 1.3s ease-in-out infinite alternate; }
+.tale-owl { animation: tale-owl 7s ease-in-out both; }
+@keyframes tale-in { from { opacity: 0; transform: scale(1.04); } }
+@keyframes tale-bob { 50% { translate: 0 -6px; } }
+@keyframes tale-owl { from { transform: translate(-380px, -40px); } to { transform: translate(470px, 140px) scale(1.2); } }

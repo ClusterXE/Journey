@@ -1,5 +1,5 @@
 // Столкновения на поверхности и в гротах.
-import { TREES, ROCKS, LOGS, STUMP, NPC_SPOTS, WORLD, groundHeight, clamp } from "./world";
+import { TREES, ROCKS, LOGS, STUMP, PROPS, NPC_SPOTS, WORLD, groundHeight, clamp } from "./world";
 import { caveWalkable } from "./cave";
 import { ARCH_W } from "./Foliage";
 
@@ -36,6 +36,12 @@ export function collide(p: Body, nx: number, ny: number, nz: number) {
       hidden = true;
     } else if (Math.abs(lat) < outer) want = outer * Math.sign(was || 1);
     if (want !== lat) { nx += (want - lat) * uz; nz -= (want - lat) * ux; }
+  }
+  for (const q of PROPS) {
+    const ux = q.bx - q.ax, uz = q.bz - q.az;
+    const t = clamp(((nx - q.ax) * ux + (nz - q.az) * uz) / (ux * ux + uz * uz), 0, 1);
+    const cx = q.ax + ux * t, cz = q.az + uz * t, d = Math.hypot(nx - cx, nz - cz), rad = q.r + 0.25;
+    if (d < rad && d > 0.001) { nx = cx + ((nx - cx) / d) * rad; nz = cz + ((nz - cz) / d) * rad; }
   }
   for (const r of ROCKS) {
     const dx = nx - r.x, dz = nz - r.z;
@@ -90,6 +96,11 @@ export function pushOutSolids(x: number, z: number, pad: number, dirX = 0, dirZ 
     resolve(t.x, t.z, trunkRadius(t) + pad);
   }
   for (const r of ROCKS) resolve(r.x, r.z, 0.93 * r.s + pad);
+  for (const q of PROPS) {
+    const ux = q.bx - q.ax, uz = q.bz - q.az;
+    const t = clamp(((x - q.ax) * ux + (z - q.az) * uz) / (ux * ux + uz * uz), 0, 1);
+    resolve(q.ax + ux * t, q.az + uz * t, q.r + pad);
+  }
   resolve(STUMP.x, STUMP.z, STUMP.r * 1.12 + pad);
   for (const l of LOGS) {
     const ux = Math.sin(l.rot), uz = Math.cos(l.rot);

@@ -4,8 +4,9 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { refs, useGame } from "./store";
-import { INTRO, setFov, WASH_Z } from "./cine";
+import { INTRO, setFov, WASH_Z, GROTTO } from "./cine";
 import { groundHeight, PUDDLE } from "./world";
+import { caveFloor, caveSdf } from "./cave";
 import { playSplash } from "./audio";
 import { dotTexture } from "./Foliage";
 
@@ -42,7 +43,7 @@ const waterShader = {
 };
 
 export function Puddle({ graphics }: { graphics: string }) {
-  const y = groundHeight(PUDDLE.x, PUDDLE.z);
+  const y = caveFloor(GROTTO.x, GROTTO.z);
   const { mirror, flat, geo } = useMemo(() => {
     const geo = new THREE.CircleGeometry(PUDDLE.r, 64);
     const pos = geo.attributes.position;
@@ -75,15 +76,15 @@ export function Puddle({ graphics }: { graphics: string }) {
 
   return (
     <group>
-      <primitive object={mirror} position={[PUDDLE.x, y + 0.015, PUDDLE.z]} />
-      <mesh ref={far} geometry={geo} material={flat} position={[PUDDLE.x, y + 0.015, PUDDLE.z]} rotation={[-Math.PI / 2, 0, 0]} />
+      <primitive object={mirror} position={[GROTTO.x, y + 0.015, GROTTO.z]} />
+      <mesh ref={far} geometry={geo} material={flat} position={[GROTTO.x, y + 0.015, GROTTO.z]} rotation={[-Math.PI / 2, 0, 0]} />
       {Array.from({ length: 26 }).map((_, i) => {
         const a = (i / 26) * Math.PI * 2 + Math.sin(i * 7) * 0.1;
         if (Math.cos(a - Math.PI / 2) > 0.85) return null; // свободный берег для крысёнка
         const r = PUDDLE.r * 1.08 + Math.sin(i * 13) * 0.12;
         const s = 0.08 + Math.abs(Math.sin(i * 3.7)) * 0.13;
         return (
-          <mesh key={i} position={[PUDDLE.x + Math.cos(a) * r, y + s * 0.2, PUDDLE.z + Math.sin(a) * r]} rotation={[i, i * 2, 0]} scale={[s, s * 0.6, s]} castShadow receiveShadow>
+          <mesh key={i} position={[GROTTO.x + Math.cos(a) * r, y + s * 0.2, GROTTO.z + Math.sin(a) * r]} rotation={[i, i * 2, 0]} scale={[s, s * 0.6, s]} castShadow receiveShadow>
             <icosahedronGeometry args={[1, 1]} />
             <meshStandardMaterial color={i % 3 ? "#7d7a70" : "#635c50"} roughness={0.85} flatShading />
           </mesh>
@@ -117,7 +118,7 @@ export function IntroDirector() {
   useFrame((_, dtRaw) => {
     const st = useGame.getState();
     const dt = Math.min(dtRaw, 0.05);
-    const gy = groundHeight(PUDDLE.x, PUDDLE.z);
+    const gy = caveFloor(GROTTO.x, GROTTO.z);
     const p = refs.player;
     const I = refs.intro;
 
@@ -142,7 +143,7 @@ export function IntroDirector() {
     }
     if (pts.current) pts.current.geometry.attributes.position.needsUpdate = true;
 
-    if (st.phase !== "intro") return;
+    if (st.phase !== "intro" || st.tale) return;
 
     I.t += dt;
     if (I.next || I.t > INTRO[I.index].dur) {
@@ -155,7 +156,7 @@ export function IntroDirector() {
     if (I.skip) {
       I.skip = false;
       refs.talking = null;
-      p.x = PUDDLE.x; p.z = PUDDLE.z + WASH_Z + 0.3; p.y = gy;
+      p.x = PUDDLE.x; p.z = PUDDLE.z + WASH_Z + 0.3; p.y = groundHeight(p.x, p.z); p.underground = false;
       p.vx = p.vz = p.vy = p.speed = 0;
       // камера смотрит на Старейшину
       refs.cam.yaw = Math.atan2(2.5 - p.x, 28.5 - p.z);
@@ -172,17 +173,19 @@ export function IntroDirector() {
 
     // первый план: крысёнок подходит к воде
     const walk = I.index === 0 ? THREE.MathUtils.smoothstep(I.t, 0.3, 4.4) : 1;
-    const z = PUDDLE.z + WASH_Z + (1 - walk) * 3.2;
+    const z = GROTTO.z + WASH_Z + (1 - walk) * 3.2;
     p.speed = I.index === 0 && walk < 0.995 ? Math.min(1.5, Math.abs(z - p.z) / Math.max(dt, 0.001)) : 0;
-    p.x = PUDDLE.x; p.z = z; p.y = gy; p.yaw = Math.PI;
-    p.grounded = true; p.vy = 0;
+    p.x = GROTTO.x; p.z = z; p.y = gy; p.yaw = Math.PI;
+    p.grounded = true; p.vy = 0; p.underground = true;
     if (I.emote === "wash" && I.index === 1 && I.t < 0.5) I.emote = "idle";
 
     const u = THREE.MathUtils.smoothstep(I.t / shot.dur, 0, 1);
     tmp.cam.fromArray(shot.cam[0]).lerp(tmp.b.fromArray(shot.cam[1]), u);
     tmp.look.fromArray(shot.look[0]).lerp(tmp.b.fromArray(shot.look[1]), u);
-    camera.position.set(PUDDLE.x + tmp.cam.x, gy + tmp.cam.y, PUDDLE.z + tmp.cam.z);
-    camera.lookAt(PUDDLE.x + tmp.look.x, gy + tmp.look.y, PUDDLE.z + tmp.look.z);
+    camera.position.set(GROTTO.x + tmp.cam.x, gy + tmp.cam.y, GROTTO.z + tmp.cam.z);
+    for (let i = 0; i < 12 && caveSdf(camera.position.x, camera.position.y, camera.position.z) > -0.25; i++)
+      camera.position.lerp(tmp.b.set(GROTTO.x, gy + 1.6, GROTTO.z + WASH_Z), 0.15);
+    camera.lookAt(GROTTO.x + tmp.look.x, gy + tmp.look.y, GROTTO.z + tmp.look.z);
     setFov(camera, 46, 1);
   });
 

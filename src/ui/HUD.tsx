@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon, HeartIcon, type IconName } from "./icons";
 import { useGame, QUESTS, refs, objectiveFor } from "../game/store";
+import { Tale } from "./Tale";
 import { MapView } from "./MiniMap";
 import { SideTasks, RaceTimer } from "./SidePanel";
 import { ITEMS, NPC_SPOTS } from "../game/world";
@@ -152,8 +153,10 @@ function useTypewriter(text: string, who: "hero" | "npc", voice: string, key: st
 // ── Пролог: субтитры и киноплашки ──
 function IntroOverlay() {
   const index = useGame((s) => s.introLine);
+  const who = INTRO[index]?.who ?? "Шустрик";
+  const narr = who === "Рассказчик";
   const text = INTRO[index]?.text ?? "";
-  const { shown, done, finish } = useTypewriter(text, "hero", "hero", `intro-${index}`);
+  const { shown, done, finish } = useTypewriter(text, narr ? "npc" : "hero", narr ? "npc" : "hero", `intro-${index}`);
   const next = () => {
     if (!done) finish();
     else refs.intro.next = true;
@@ -180,7 +183,7 @@ function IntroOverlay() {
       )}
       {text && (
         <div className="absolute right-0 bottom-[12vh] left-0 px-6 text-center">
-          <div className="mb-1 text-xs font-black tracking-widest text-amber-300 uppercase">Шустрик</div>
+          <div className="mb-1 text-xs font-black tracking-widest text-amber-300 uppercase">{who}</div>
           <p className="mx-auto max-w-2xl text-sm leading-snug font-semibold text-white italic drop-shadow-[0_2px_6px_rgba(0,0,0,1)] md:text-xl">{shown}</p>
         </div>
       )}
@@ -195,7 +198,7 @@ function IntroOverlay() {
   );
 }
 
-export function Intro() {
+export function IntroScene() {
   return <IntroOverlay />;
 }
 
@@ -440,4 +443,8 @@ function Ability({ icon, active, label }: { icon: IconName; active: boolean; lab
       <Icon name={icon} className="h-5 w-5" />
     </div>
   );
+}
+
+export function Intro() {
+  return useGame((s) => s.tale) ? <Tale /> : <IntroScene />;
 }

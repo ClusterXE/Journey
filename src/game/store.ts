@@ -66,6 +66,7 @@ interface GameState {
   hudMin: boolean;
   menu: number | null; // вкладка меню паузы
   cinBar: boolean; // cinematic bars
+  tale: boolean; // рисованный пролог
   introLine: number;
 
   set: (p: Partial<GameState>) => void;
@@ -124,6 +125,7 @@ export const useGame = create<GameState>((set, get) => ({
   mapNorth: true,
   hudMin: false,
   cinBar: false,
+  tale: false,
   introLine: 0,
 
   set: (p) => set(p),

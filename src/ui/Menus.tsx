@@ -162,7 +162,7 @@ export function MainMenu() {
   const started = useGame((s) => s.quest > 0 || s.seeds > 0 || !!s.flags.metElder);
   const [view, setView] = useState<View>("main");
   const [cur, setCur] = useState(0);
-  const newGame = () => { resetRun(true); set({ phase: "intro" }); playQuest(); };
+  const newGame = () => { resetRun(true); set({ phase: "intro", tale: true }); playQuest(); };
   const entries: { id: string; label: string; hint: string; icon: IconName; run: () => void }[] = [
     ...(started ? [{ id: "continue", label: "Продолжить", hint: "вернуться в лес", icon: "play" as IconName, run: () => set({ phase: "playing" }) }] : []),
     { id: "new", label: "Новая игра", hint: "Глава 1: Лес", icon: "sprout", run: () => (started ? setView("confirm") : newGame()) },

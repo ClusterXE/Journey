@@ -25,12 +25,14 @@ function Stream() {
     const pos: number[] = [], uv: number[] = [], idx: number[] = [];
     const N = 600, W = 6;
     for (let i = 0; i <= N; i++) {
-      const x = -150 + (i / N) * 300;
+      const x = -86 + (i / N) * 172;
       const zc = -20 - Math.sin(x * 0.08) * 3;
       const level = groundHeight(x, zc) + 0.3;
       for (let j = 0; j <= W; j++) {
         const z = zc + (j / W - 0.5) * 3.6;
-        pos.push(x, level, z);
+        const bank = j === 0 || j === W ? -0.05 : 0.3;
+        const sink = Math.max(0, Math.abs(x) - 74) * 0.08; // концы уходят в землю
+        pos.push(x, Math.min(level, groundHeight(x, z) + bank) - sink, z);
         uv.push(x / 4, z / 4);
         if (i < N && j < W) {
           const a = i * (W + 1) + j, b = a + W + 1;
@@ -322,7 +324,6 @@ export function World({ graphics }: { graphics: string }) {
         <Biomes graphics={graphics} />
         <Villagers />
         <Horizon graphics={graphics} />
-        <Puddle graphics={graphics} />
         <Portals />
         <Stream />
         <SurfaceActivities />
@@ -332,6 +333,7 @@ export function World({ graphics }: { graphics: string }) {
       <group ref={cave} visible={false}>
         <Burrow graphics={graphics} />
         <CaveActivities />
+        <Puddle graphics={graphics} />
       </group>
     </group>
   );

@@ -70,6 +70,7 @@ function rawHeight(x: number, z: number): number {
 
   // разнообразие рельефа
   const hill = (cx: number, cz: number, r0: number, r1: number) => 1 - smoothstep(r0, r1, Math.hypot(x - cx, z - cz));
+  h += (hill(-13, -38, 2, 10) + hill(13, -38, 2, 10)) * 3.2; // холмы-кулисы: кадр на пик
   // скальное плато с уступом
   h += hill(-60, -18, 12, 17) * 2 + hill(-62, -20, 5, 9) * 2.2;
   // цветущая гряда и топь
@@ -172,6 +173,7 @@ const HERO_TREES: [number, number, number, boolean][] = [
 ];
 
 export const ROCKS: { x: number; z: number; s: number }[] = [
+  { x: -4.2, z: -25.5, s: 1.6 }, { x: 4.6, z: -26, s: 1.4 },
   { x: 5, z: 26, s: 0.9 }, { x: -9.5, z: 7, s: 1.2 }, { x: 12, z: -16, s: 1.4 }, { x: -16, z: -23, s: 1.1 },
   { x: 5.8, z: -40.5, s: 1.0 }, { x: -9, z: -52, s: 1.5 }, { x: 7, z: -68, s: 1.6 }, { x: -7, z: -82, s: 2.0 },
   { x: -9.5, z: -88, s: 1.6 },
@@ -191,6 +193,13 @@ export const LOGS = [
   { x: 40, z: 6, rot: 0.9, len: 7, r: 1.2 },
   { x: 20, z: 44, rot: 1.9, len: 6, r: 1.1 },
   { x: -48, z: -30, rot: 0.1, len: 9, r: 1.45 },
+];
+
+/** лежачие предметы пикника: банка, бутылка, коробок */
+export const PROPS = [
+  { ax: -36.4, az: 58.3, bx: -38.6, bz: 59.7, r: 1.1 },
+  { ax: -43, az: 61.5, bx: -38.5, bz: 61.5, r: 0.7 },
+  { ax: -41.4, az: 57.5, bx: -39.8, bz: 56.9, r: 0.65 },
 ];
 
 export const STUMP = { x: 40, z: 56, r: 3.2 };

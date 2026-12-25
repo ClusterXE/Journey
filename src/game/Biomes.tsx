@@ -33,6 +33,8 @@ export function Biomes({ graphics }: { graphics: string }) {
   const c = (n: number) => Math.round(n * k);
   return (
     <group>
+      {/* «хлебные крошки»: светлые цветы ведут по главной тропе */}
+      {[24, 14, 4, -8, -30, -44, -58, -72].map((z, i) => <Patch key={z} x={i % 2 ? 2 : -2} z={z} r={0.8} n={7} size={0.8} lift={0.3} seed={50 + i} color="#ffe9a0"><icosahedronGeometry args={[0.13, 0]} /></Patch>)}
       {/* топь: камыш и рогоз */}
       <Patch x={58} z={68} r={11} n={c(260)} size={1.6} lift={0.5} seed={11} color="#6f8a3a"><cylinderGeometry args={[0.015, 0.04, 1, 5]} /></Patch>
       <Patch x={58} z={68} r={10} n={c(60)} size={1.6} lift={0.95} seed={12} color="#5a3b22"><capsuleGeometry args={[0.05, 0.16, 3, 8]} /></Patch>
