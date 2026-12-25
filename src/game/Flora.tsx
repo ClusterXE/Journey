@@ -1,10 +1,11 @@
+import { SPECIES, makeTree, leafMaterial, wind } from "./trees";
 // Растения и объекты поверхности: инстансинг по чанкам с отсечением по дистанции.
 import { useEffect, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import {
   part, paint, mergeGeometries, blade, blendWithGround, worldRock, fernGeometry, daisyGeometry, bellflowerGeometry, mushroomGeometry,
-  twigGeometry, cattailGeometry, leafClusterGeometry, stumpGeometry, hollowLogGeometry, rockGeometry,
+  twigGeometry, cattailGeometry, stumpGeometry, hollowLogGeometry, rockGeometry,
 } from "./gfx/geometry";
 import { trunkGeometry } from "./Foliage";
 import { rng, fbm2, noise3 } from "./noise";
@@ -170,52 +171,44 @@ export function treeAssets() {
 }
 
 function ForestTrees({ graphics }: { graphics: string }) {
+  const quality = graphics === "low" ? 0.18 : graphics === "medium" ? 0.3 : graphics === "ultra" ? 0.8 : 0.5;
   const assets = useMemo(() => {
-    const a = treeAssets();
+    const kinds = Object.keys(SPECIES) as TreeKind[];
     return {
-      ...a,
       bark: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }),
-      leaf: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, side: THREE.DoubleSide }),
-      crown: leafClusterGeometry(23, graphics === "low" ? 130 : graphics === "ultra" ? 420 : 260, graphics === "low" ? 0.19 : 0.13, "#294a18", "#779a32"),
-      core: paint(new THREE.IcosahedronGeometry(0.6, 3), (x, y, z, _n, c) => c.set("#20371a").lerp(new THREE.Color("#3a5a22"), noise3(x * 5, y * 5, z * 5))),
+      leaf: leafMaterial(),
+      // по два варианта каждого вида
+      trees: kinds.flatMap((kind, i) => [0, 1].map((v) => ({ kind, v, ...makeTree(kind, 100 + i * 10 + v, quality) }))),
     };
-  }, [graphics]);
-  useEffect(() => () => Object.values(assets).forEach((a) => a.dispose()), [assets]);
+  }, [quality]);
+  useEffect(() => () => {
+    assets.bark.dispose(); assets.leaf.dispose();
+    assets.trees.forEach((t) => { t.wood.dispose(); t.leaves?.dispose(); });
+  }, [assets]);
+  useFrame(({ clock }) => { wind.value = clock.elapsedTime; });
 
   const lists = useMemo(() => {
-    const trunks: Record<TreeKind, Place[]> = { oak: [], birch: [], pine: [] };
-    const roots: Place[] = [], crowns: Place[] = [], cores: Place[] = [], needles: Place[] = [];
+    const out: Record<string, Place[]> = {};
     const rand = rng(555);
     for (const t of TREES) {
       if (t.hero) continue;
-      const y = groundHeight(t.x, t.z), ry = rand() * 6.28;
-      trunks[t.kind].push({ x: t.x, y, z: t.z, ry, s: t.s });
-      roots.push({ x: t.x, y: y - 0.05, z: t.z, ry, s: t.kind === "oak" ? t.s : t.s * 0.7 });
-      if (t.kind === "pine") needles.push({ x: t.x, y, z: t.z, ry, s: t.s });
-      else {
-        const birch = t.kind === "birch";
-        const set: [number, number, number, number][] = birch
-          ? [[0, 13.2, 0, 2.6], [1.3, 11.4, 0.6, 1.7], [-1, 12, -0.9, 1.8]]
-          : [[0, 14, 0, 4], [2.6, 12.8, 1, 2.8], [-2.4, 13.2, -1, 3], [0.4, 16, -0.6, 2.6]];
-        for (const [dx, h, dz, r] of set) {
-          const p = { x: t.x + dx * t.s, y: y + h * t.s, z: t.z + dz * t.s, ry: rand() * 6.28, s: r * t.s, tint: birch ? "#e8ee8a" : rand() < 0.3 ? "#d8f0b0" : "#ffffff" };
-          crowns.push(p);
-          cores.push({ ...p, s: p.s * (birch ? 0.7 : 1), tint: p.tint });
-        }
-      }
+      const tint = ["#ffffff", "#e4f2c4", "#fff0cf", "#cfe6d4"][Math.floor(rand() * 4)];
+      (out[t.kind + Math.floor(rand() * 2)] ??= []).push({ x: t.x, y: groundHeight(t.x, t.z), z: t.z, ry: rand() * 6.28, s: t.s, tint });
     }
-    return { trunks, roots, crowns, cores, needles };
+    return out;
   }, []);
   const far = graphics === "low" ? 110 : 190;
   return (
     <group>
-      {(["oak", "birch", "pine"] as TreeKind[]).map((k) => (
-        <Scatter key={k} geo={assets[k]} mat={assets.bark} list={lists.trunks[k]} maxDist={far} shadows={graphics !== "low"} chunk={32} />
-      ))}
-      <Scatter geo={assets.roots} mat={assets.bark} list={lists.roots} maxDist={80} shadows chunk={32} />
-      <Scatter geo={assets.crown} mat={assets.leaf} list={lists.crowns} maxDist={far} shadows={graphics === "ultra"} chunk={32} />
-      <Scatter geo={assets.core} mat={assets.bark} list={lists.cores} maxDist={far} chunk={32} />
-      <Scatter geo={assets.needles} mat={assets.leaf} list={lists.needles} maxDist={far} shadows={graphics === "ultra" || graphics === "high"} chunk={32} />
+      {assets.trees.map((t) => {
+        const list = lists[t.kind + t.v] ?? [];
+        return (
+          <group key={t.kind + t.v}>
+            <Scatter geo={t.wood} mat={assets.bark} list={list} maxDist={far} shadows={graphics !== "low"} chunk={32} />
+            {t.leaves && <Scatter geo={t.leaves} mat={assets.leaf} list={list} maxDist={far} shadows={graphics === "ultra" || graphics === "high"} chunk={32} />}
+          </group>
+        );
+      })}
     </group>
   );
 }

@@ -1,3 +1,4 @@
+import { leafMaterial } from "./trees";
 // Растительность: густая трава с ветром и примятием, опавшие листья, деревья.
 import { useEffect, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -338,7 +339,7 @@ function rootsGeometry(s: number, x: number, z: number, hollow: boolean, seed: n
 
 let canopyCache: THREE.BufferGeometry | null = null;
 function canopyGeometry() {
-  return (canopyCache ??= leafClusterGeometry(5, 420, 0.14, "#2c4c19", "#789b34"));
+  return (canopyCache ??= leafClusterGeometry(5, 700, 0.14, "#2c4c19", "#789b34"));
 }
 
 /** мягкое смешение основания с землёй */
@@ -359,6 +360,7 @@ export function Tree({ x, z, s, hollow }: { x: number; z: number; s: number; hol
     if (ny > 0.75 && Math.sin(px * 2.1) * Math.sin(pz * 2.3) > 0.2) c.lerp(new THREE.Color("#55762c"), 0.7);
   }), x, y, z, 0.45), [s, x, y, z, hollow, seed]);
   const canopy = useMemo(canopyGeometry, []);
+  const leaves = useMemo(leafMaterial, []);
   return (
     <group position={[x, y, z]}>
       <mesh geometry={trunk} castShadow receiveShadow>
@@ -374,8 +376,7 @@ export function Tree({ x, z, s, hollow }: { x: number; z: number; s: number; hol
         [0.5 * s, h + 3 * s, -0.5, 2.3],
       ].map(([px, py, pz, r], i) => (
         <group key={i} position={[px, py, pz]}>
-          <mesh geometry={canopy} scale={r * s} rotation={[0, i * 1.9, 0]} castShadow userData={{ noAO: true }}>
-            <meshStandardMaterial vertexColors roughness={0.85} side={THREE.DoubleSide} />
+          <mesh geometry={canopy} material={leaves} scale={r * s} rotation={[0, i * 1.9, 0]} castShadow userData={{ noAO: true }}>
           </mesh>
           <mesh scale={r * s * 0.62}>
             <icosahedronGeometry args={[1, 2]} />

@@ -167,7 +167,7 @@ export const PLACES = [
 ];
 
 // ── Деревья ──────────────────────────────────────────────────────────────
-export type TreeKind = "oak" | "birch" | "pine";
+export type TreeKind = "oak" | "birch" | "pine" | "maple" | "willow" | "spruce" | "giant" | "sapling" | "snag";
 export interface TreeDef { x: number; z: number; s: number; hollow: boolean; kind: TreeKind; hero?: boolean }
 
 const HERO_TREES: [number, number, number, boolean][] = [
@@ -299,21 +299,28 @@ export const TREES: TreeDef[] = (() => {
   const rand = rng(2024);
   const b = WORLD.bounds;
   let tries = 0;
-  while (list.length < 195 && tries++ < 9000) {
-    // половина — плотная опушка по краям, половина — внутри
+  // рощи и поляны: плотность задаёт шум, вид — место
+  while (list.length < 250 && tries++ < 14000) {
     let x = lerp(b.x0 - 4, b.x1 + 4, rand()), z = lerp(-86, b.z1 + 4, rand());
-    if (rand() < 0.45) {
+    if (rand() < 0.35) {
       if (rand() < 0.65) x = (rand() < 0.5 ? -1 : 1) * lerp(68, 84, rand());
       else z = lerp(82, 96, rand());
     }
-    if (Math.abs(x) < 30 && z < 44 && z > -80) continue; // сюжетная часть — вручную
+    const grove = fbm2(x * 0.055 + 7, z * 0.055);
+    if (grove < 0.36) continue; // поляна
+    const core = Math.abs(x) < 30 && z < 44 && z > -80; // у троп только молодняк и тонкие стволы
     if (Math.abs(x) < 9 && z < -70) continue;
     if (reserved(x, z, 0.5)) continue;
-    const s = 0.9 + rand() * 0.75;
-    if (list.some((t) => Math.hypot(t.x - x, t.z - z) < (t.s + s) * 1.8)) continue;
-    const birch = Math.hypot(x + 52, z - 4) < 24;
-    const pine = z < -34 ? rand() < 0.75 : rand() < 0.18;
-    list.push({ x, z, s, hollow: false, kind: birch ? "birch" : pine ? "pine" : "oak" });
+    const roll = rand();
+    let kind: TreeKind = z < -34 ? (roll < 0.5 ? "spruce" : "pine") : roll < 0.3 ? "oak" : roll < 0.45 ? "maple" : roll < 0.6 ? "spruce" : roll < 0.7 ? "pine" : roll < 0.78 ? "snag" : "birch";
+    if (Math.hypot(x + 52, z - 4) < 24) kind = "birch";
+    if (streamDistance(x, z) < 10 || Math.hypot(x - POND.x, z - POND.z) < POND.r + 10) kind = "willow";
+    if (roll > 0.9 && (Math.abs(x) > 40 || z > 55)) kind = "giant";
+    if (core || rand() < 0.18) kind = roll < 0.75 ? "sapling" : "birch";
+    const s = kind === "giant" ? 0.9 + rand() * 0.5 : 0.55 + rand() * rand() * 1.3;
+    const gap = (core ? 2.2 : grove > 0.55 ? 1.7 : 3) * (kind === "giant" ? 1.6 : kind === "sapling" ? 0.7 : 1);
+    if (list.some((t) => Math.hypot(t.x - x, t.z - z) < (t.s + s) * (t.hero ? 2 : gap))) continue;
+    list.push({ x, z, s, hollow: false, kind });
   }
   return list.filter((t) => t.z > -60 || Math.abs(t.x - Math.sin((t.z + 64) * 0.07) * 5) > 13);
 })();
