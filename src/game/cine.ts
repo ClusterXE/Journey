@@ -1,0 +1,159 @@
+// Режиссура: расстановка собеседников, камера диалога, сценарий пролога.
+import * as THREE from "three";
+import { refs, type DialogueState } from "./store";
+import { burrowFloor, groundHeight, isInBurrowArea, NPC_SPOTS, PUDDLE, ROCKS, TREES } from "./world";
+import type { Emote } from "./models/ratRig";
+
+/** dist — расстояние между собеседниками, head — высота морды собеседника */
+const ACTORS: Record<string, { dist: number; head: number }> = {
+  elder: { dist: 2.2, head: 1.02 },
+  mila: { dist: 2.0, head: 0.85 },
+  frog: { dist: 2.3, head: 0.65 },
+  sparrow: { dist: 2.2, head: 1.43 },
+  beetle: { dist: 1.8, head: 0.38 },
+};
+
+export const stage = {
+  key: null as string | null,
+  hx: 0, hz: 0, nx: 0, nz: 0,
+  side: 1,
+  lineKey: -1,
+  lineT: 0,
+  look: new THREE.Vector3(),
+};
+
+function blocked(x: number, z: number, under: boolean, pad: number) {
+  if (under) return !isInBurrowArea(x, z);
+  return (
+    TREES.some((t) => Math.hypot(x - t.x, z - t.z) < 1.1 * t.s + pad) ||
+    ROCKS.some((r) => Math.hypot(x - r.x, z - r.z) < 0.9 * r.s + pad)
+  );
+}
+
+/** Выбирает место для крысёнка напротив собеседника и свободную сторону для камеры */
+export function beginStage(npcId: string) {
+  const p = refs.player;
+  stage.key = npcId;
+  stage.lineKey = -1;
+  if (npcId === "peak") {
+    stage.hx = p.x; stage.hz = p.z; stage.nx = p.x; stage.nz = p.z - 3;
+    return;
+  }
+  const n = NPC_SPOTS[npcId as keyof typeof NPC_SPOTS];
+  const { dist } = ACTORS[npcId];
+  const base = Math.atan2(p.x - n.x, p.z - n.z);
+  stage.nx = n.x; stage.nz = n.z;
+  let best = { score: -1e9, hx: p.x, hz: p.z, side: 1 };
+  for (const off of [0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3, 1.9, -1.9, 2.5, -2.5, Math.PI]) {
+    const a = base + off;
+    const hx = n.x + Math.sin(a) * dist, hz = n.z + Math.cos(a) * dist;
+    if (blocked(hx, hz, p.underground, 0.45)) continue;
+    const ux = -Math.sin(a), uz = -Math.cos(a);
+    for (const side of [1, -1]) {
+      const wx = -uz * side, wz = ux * side;
+      const mx = (hx + n.x) / 2, mz = (hz + n.z) / 2;
+      const cams = [
+        [mx + wx * 3.3, mz + wz * 3.3],
+        [hx - ux * 1.1 + wx * 1.1, hz - uz * 1.1 + wz * 1.1],
+        [n.x + ux * 1.1 + wx * 1.1, n.z + uz * 1.1 + wz * 1.1],
+        [mx + wx * 1.7, mz + wz * 1.7],
+      ];
+      const bad = cams.filter(([x, z]) => blocked(x, z, p.underground, 0.3)).length;
+      const score = -bad * 10 - Math.abs(off) + (side === 1 ? 0.01 : 0);
+      if (score > best.score) best = { score, hx, hz, side };
+    }
+  }
+  stage.hx = best.hx; stage.hz = best.hz; stage.side = best.side;
+}
+
+const camPos = new THREE.Vector3();
+const look = new THREE.Vector3();
+
+export function dialogueCamera(camera: THREE.PerspectiveCamera, dlg: DialogueState, dt: number) {
+  const p = refs.player;
+  const first = stage.lineKey === -1;
+  if (stage.lineKey !== dlg.index) { stage.lineKey = dlg.index; stage.lineT = 0; }
+  stage.lineT += dt;
+  const speakingHero = dlg.lines[dlg.index]?.speaker === "hero";
+  const heroY = p.y + (dlg.npcId === "beetle" ? 0.82 : 1.02);
+  const push = Math.min(1, stage.lineT / 6) * 0.09; // медленный наезд
+
+  if (dlg.npcId === "peak") {
+    if (speakingHero) {
+      camPos.set(p.x + 1.3, p.y + 1.25, p.z - 2.2);
+      look.set(p.x, p.y + 0.55, p.z);
+    } else {
+      camPos.set(p.x + 1.1, p.y + 2.3, p.z + 3.2);
+      look.set(0, p.y - 9, -165);
+    }
+  } else {
+    const info = ACTORS[dlg.npcId];
+    const ny = (p.underground ? burrowFloor(stage.nx, stage.nz) : groundHeight(stage.nx, stage.nz)) + info.head;
+    let ux = stage.nx - stage.hx, uz = stage.nz - stage.hz;
+    const l = Math.hypot(ux, uz) || 1; ux /= l; uz /= l;
+    const wx = -uz * stage.side, wz = ux * stage.side;
+    const mx = (stage.hx + stage.nx) / 2, mz = (stage.hz + stage.nz) / 2;
+    const midY = (heroY + ny) / 2;
+    if (dlg.index === 0 || dlg.index % 4 === 3) {
+      // общий план в профиль
+      const far = 3.3 + Math.abs(ny - heroY) * 1.2; // на склоне отходим дальше
+      camPos.set(mx + wx * far, midY + 0.55, mz + wz * far);
+      look.set(mx, midY - 0.55, mz);
+    } else {
+      // «восьмёрка»: через плечо слушателя на говорящего
+      const lx = speakingHero ? stage.nx + ux * 1.05 : stage.hx - ux * 1.05;
+      const lz = speakingHero ? stage.nz + uz * 1.05 : stage.hz - uz * 1.05;
+      camPos.set(lx + wx * 1.05, Math.max(heroY, ny) + 0.35, lz + wz * 1.05);
+      const sx = speakingHero ? stage.hx : stage.nx;
+      const sz = speakingHero ? stage.hz : stage.nz;
+      const back = speakingHero ? 1 : -1;
+      look.set(sx + ux * 0.3 * back, (speakingHero ? heroY : ny) - 0.36, sz + uz * 0.3 * back);
+    }
+    camPos.lerp(look, push);
+  }
+
+  const floor = (p.underground ? burrowFloor(camPos.x, camPos.z) : groundHeight(camPos.x, camPos.z)) + 0.35;
+  camPos.y = Math.max(camPos.y, floor);
+  if (p.underground) camPos.y = Math.min(camPos.y, -2.25);
+
+  if (first) { camera.getWorldDirection(stage.look).multiplyScalar(4).add(camera.position); }
+  const k = 1 - Math.exp(-4.2 * dt);
+  camera.position.lerp(camPos, k);
+  stage.look.lerp(look, 1 - Math.exp(-5.5 * dt));
+  camera.lookAt(stage.look);
+  setFov(camera, 46, dt);
+}
+
+export function setFov(camera: THREE.PerspectiveCamera, fov: number, dt: number) {
+  if (Math.abs(camera.fov - fov) < 0.05) return;
+  camera.fov += (fov - camera.fov) * (1 - Math.exp(-4 * dt));
+  camera.updateProjectionMatrix();
+}
+
+// ── Пролог: «Отражение» ──
+export interface Shot {
+  dur: number;
+  text?: string;
+  emote: Emote;
+  crouch: number;
+  /** смещения камеры и точки взгляда относительно центра лужи: от → до */
+  cam: [number[], number[]];
+  look: [number[], number[]];
+  ripple: number;
+}
+
+/** где крысёнок стоит во время умывания (смещение от центра лужи по +z) */
+export const WASH_Z = PUDDLE.r + 0.02;
+
+export const INTRO: Shot[] = [
+  { dur: 5.5, emote: "idle", crouch: 0, ripple: 0.25, cam: [[6, 4.6, 7.5], [3.4, 2.1, 4]], look: [[0, 0.4, 1], [0, 0.6, 1.6]] },
+  { dur: 6.2, emote: "wash", crouch: 1, ripple: 1, cam: [[2.7, 0.95, 1.1], [2.1, 0.85, 0.7]], look: [[0, 0.5, 1.45], [0, 0.55, 1.4]] },
+  { dur: 6, text: "Умылся. Вода ледяная. Значит, я не сплю… наверное.", emote: "wash", crouch: 1, ripple: 0.8, cam: [[-1.5, 0.95, 0.2], [-1.25, 0.95, 0.5]], look: [[0, 0.6, 1.5], [0, 0.65, 1.5]] },
+  { dur: 7, text: "Кто это там, в луже? Уши мои. Усы мои. А взгляд… какой-то чужой.", emote: "reflect", crouch: 0.8, ripple: 0.06, cam: [[0.6, 1.75, -2.9], [0.35, 1.5, -2.45]], look: [[0, 0.12, 0.7], [0, 0.12, 0.75]] },
+  { dur: 7.2, text: "Каждое утро одно и то же: нора, корешок, семечко, нора. Бегаешь по кругу, как хвост за самим собой.", emote: "shrug", crouch: 0.25, ripple: 0.05, cam: [[-2.6, 1.3, 2.6], [-2.2, 1.2, 1.2]], look: [[0, 0.3, 1.35], [0, 0.35, 1.4]] },
+  { dur: 7.5, text: "Если завтра меня унесёт сова — лужа это заметит? Высохнет к полудню, и никто не вспомнит, чьё это было лицо.", emote: "sad", crouch: 0.55, ripple: 0.05, cam: [[0.95, 2.3, 2.9], [0.6, 1.9, 2.55]], look: [[0, 0, 0.6], [0, 0, 0.75]] },
+  { dur: 7.2, text: "Я — это уши? Лапы? Или тот, кто смотрит на них и спрашивает: «А зачем?»", emote: "think", crouch: 0.3, ripple: 0.08, cam: [[1.1, 1.05, 0], [0.7, 1.05, 0.25]], look: [[0, 0.58, 1.6], [0, 0.62, 1.6]] },
+  { dur: 7.5, text: "Мышиное дело — прятаться, так все говорят. Но прятаться всю жизнь… ради чего?", emote: "explain", crouch: 0.1, ripple: 0.12, cam: [[2.6, 0.55, -0.4], [2.2, 0.6, 0.6]], look: [[0, 0.42, 1.55], [0, 0.48, 1.55]] },
+  { dur: 9, text: "А ещё этот сон. Гора, а за ней — тысяча тёплых огней. Может, смысл не ищут в луже. Может, до него надо дойти.", emote: "lookFar", crouch: 0, ripple: 0.1, cam: [[1.2, 1.4, 5.4], [3, 31, -6]], look: [[0, 1.1, -8], [0, 27, -92]] },
+  { dur: 5.8, text: "Решено! Сначала расскажу про сон дедушке Мыху. А там — посмотрим, чья возьмёт!", emote: "determined", crouch: 0, ripple: 0.1, cam: [[0.9, 0.7, -0.5], [0.7, 0.75, -0.1]], look: [[0, 0.6, 1.7], [0, 0.65, 1.7]] },
+];

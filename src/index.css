@@ -24,3 +24,9 @@ canvas {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-8px); }
 }
+
+/* пролог */
+@keyframes intro-fade { from { opacity: 1; } to { opacity: 0; } }
+@keyframes intro-title { 0% { opacity: 0; } 20%, 75% { opacity: 1; } 100% { opacity: 0; } }
+.intro-fade { animation: intro-fade 2.2s ease-out forwards; }
+.intro-title { animation: intro-title 11s ease forwards; }

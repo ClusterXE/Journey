@@ -6,8 +6,8 @@ import { groundHeight, burrowFloor, isInBurrowArea, BURROW_PORTALS, TREES, ROCKS
 import { DIALOGUES } from "./dialogues";
 import { playStep, playJump, playGnaw, playPickup, playQuest, playHurt } from "./audio";
 import { RatModel } from "./RatModel";
+import { beginStage, dialogueCamera, setFov, stage } from "./cine";
 
-const tmpV = new THREE.Vector3();
 const camTarget = new THREE.Vector3();
 const camPos = new THREE.Vector3();
 
@@ -51,9 +51,10 @@ export function Player({ furLevel }: { furLevel: string }) {
       const isC = code === "keyc" || k === "c" || k === "с" || code.startsWith("control");
       const isSpace = code === "space" || k === " ";
       const isBite = code === "keyf" || code === "keyg" || k === "f" || k === "а" || k === "g" || k === "п";
-      if (isBite && !(e as any).repeat) refs.player.biteQueued = true;
-      if (isE) ePressed.current = true;
-      if (isC && !(e as any).repeat) refs.player.sneaking = !refs.player.sneaking;
+      if (isBite && !(e as any).repeat && useGame.getState().phase === "playing") refs.player.biteQueued = true;
+      // в диалоге E обрабатывает плашка реплик — иначе разговор тут же начинался заново
+      if (isE && !(e as any).repeat && !useGame.getState().dialogue && useGame.getState().phase === "playing") ePressed.current = true;
+      if (isC && !(e as any).repeat && useGame.getState().phase === "playing") refs.player.sneaking = !refs.player.sneaking;
       if (isSpace) {
         const p = refs.player;
         if (p.grounded && useGame.getState().phase === "playing" && !useGame.getState().dialogue) {
@@ -154,7 +155,22 @@ export function Player({ furLevel }: { furLevel: string }) {
     const st = useGame.getState();
     const p = refs.player;
     refs.time += dt;
-    if (st.phase !== "playing") return;
+    if (st.phase !== "playing") {
+      // в прологе позицию задаёт режиссёр
+      if (group.current) {
+        group.current.position.set(p.x, p.y, p.z);
+        group.current.rotation.set(0, p.yaw, 0);
+      }
+      ePressed.current = false;
+      return;
+    }
+    if (st.dialogue) {
+      if (stage.key !== st.dialogue.npcId) beginStage(st.dialogue.npcId);
+    } else if (stage.key) {
+      // после разговора камера остаётся за спиной, лицом к собеседнику
+      refs.cam.yaw = Math.atan2(stage.nx - stage.hx, stage.nz - stage.hz);
+      stage.key = null;
+    }
     const inDialogue = !!st.dialogue;
 
     const k = refs.keys;
@@ -184,6 +200,14 @@ export function Player({ furLevel }: { furLevel: string }) {
     }
     p.vx = THREE.MathUtils.lerp(p.vx, wishX, Math.min(1, accel * dt * 0.35));
     p.vz = THREE.MathUtils.lerp(p.vz, wishZ, Math.min(1, accel * dt * 0.35));
+    if (inDialogue) {
+      // подходим на своё место напротив собеседника
+      const dx = stage.hx - p.x, dz = stage.hz - p.z;
+      const d = Math.hypot(dx, dz);
+      const v = d > 0.04 ? Math.min(3, d * 4) : 0;
+      p.vx = d > 0.001 ? (dx / d) * v : 0;
+      p.vz = d > 0.001 ? (dz / d) * v : 0;
+    }
     p.speed = Math.hypot(p.vx, p.vz);
     p.sprinting = wantSprint && p.speed > 4.5 && stamina > 0;
 
@@ -199,7 +223,7 @@ export function Player({ furLevel }: { furLevel: string }) {
     let nz = p.z + p.vz * dt;
     let ny = p.y + p.vy * dt;
 
-    if (!p.underground) {
+    if (!p.underground && !inDialogue) {
       for (const t of TREES) {
         const dx = nx - t.x, dz = nz - t.z;
         const d = Math.hypot(dx, dz);
@@ -216,7 +240,7 @@ export function Player({ furLevel }: { furLevel: string }) {
       }
       nx = THREE.MathUtils.clamp(nx, -110, 110);
       nz = THREE.MathUtils.clamp(nz, -108, 60);
-    } else {
+    } else if (p.underground) {
       if (!isInBurrowArea(nx, nz)) {
         if (isInBurrowArea(nx, p.z)) nz = p.z;
         else if (isInBurrowArea(p.x, nz)) nx = p.x;
@@ -444,78 +468,42 @@ export function Player({ furLevel }: { furLevel: string }) {
 
     if (group.current) {
       group.current.position.set(p.x, p.y, p.z);
-      if (p.speed > 0.5 && !inDialogue) {
-        const targetYaw = Math.atan2(p.vx, p.vz);
-        let dy = targetYaw - p.yaw;
-        while (dy > Math.PI) dy -= Math.PI * 2;
-        while (dy < -Math.PI) dy += Math.PI * 2;
+      let targetYaw: number | null = null;
+      if (p.speed > 0.4) targetYaw = Math.atan2(p.vx, p.vz);
+      else if (inDialogue) targetYaw = Math.atan2(stage.nx - p.x, stage.nz - p.z);
+      if (targetYaw !== null) {
+        const dy = Math.atan2(Math.sin(targetYaw - p.yaw), Math.cos(targetYaw - p.yaw));
         p.yaw += dy * Math.min(1, dt * 10);
-      } else if (inDialogue && st.dialogue) {
-        const npcPos = npcWorldPos(st.dialogue.npcId);
-        if (npcPos) {
-          const targetYaw = Math.atan2(npcPos.x - p.x, npcPos.z - p.z);
-          let dy = targetYaw - p.yaw;
-          while (dy > Math.PI) dy -= Math.PI * 2;
-          while (dy < -Math.PI) dy += Math.PI * 2;
-          p.yaw += dy * Math.min(1, dt * 7);
-        }
       }
       group.current.rotation.y = p.yaw;
-      group.current.rotation.z = THREE.MathUtils.lerp(group.current.rotation.z, THREE.MathUtils.clamp(-(p.vx * Math.cos(p.yaw) - p.vz * Math.sin(p.yaw)) * 0.04, -0.25, 0.25), 0.1);
+      // наклон в повороте — только на четырёх лапах
+      const tilt = p.sprinting ? THREE.MathUtils.clamp(-(p.vx * Math.cos(p.yaw) - p.vz * Math.sin(p.yaw)) * 0.04, -0.2, 0.2) : 0;
+      group.current.rotation.z = THREE.MathUtils.lerp(group.current.rotation.z, tilt, 0.1);
     }
 
+    const cam = camera as THREE.PerspectiveCamera;
     if (inDialogue && st.dialogue) {
-      // через плечо: говорящий ВСЕГДА в кадре крупно, слушатель — спиной сбоку
-      const npcPos = npcWorldPos(st.dialogue.npcId) ?? { x: p.x + 2, y: p.y, z: p.z + 2 };
-      const speakingHero = st.dialogue.lines[st.dialogue.index]?.speaker === "hero";
-      const heroHead = { x: p.x, y: p.y + 1.0, z: p.z };
-      const npcHead = { x: npcPos.x, y: npcPos.y + 1.0, z: npcPos.z };
-      const speaker = speakingHero ? heroHead : npcHead;
-      const listener = speakingHero ? npcHead : heroHead;
-      // направление от слушателя к говорящему
-      let dx = speaker.x - listener.x, dz = speaker.z - listener.z;
-      const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
-      // боковой вектор
-      const sx = -dz, sz = dx;
-      const cDist = 2.6;
-      // камера у плеча слушателя, близко к лицу говорящего
-      camPos.set(
-        listener.x - dx * 0.35 + sx * 0.95,
-        Math.max(listener.y + 1.35, speaker.y + 0.75),
-        listener.z - dz * 0.35 + sz * 0.95
-      );
-      // не даём камере уйти под землю/потолок норы
-      {
-        const gg = p.underground ? burrowFloor(camPos.x, camPos.z) + 0.5 : groundHeight(camPos.x, camPos.z) + 0.5;
-        if (camPos.y < gg) camPos.y = gg;
-        if (p.underground && camPos.y > -2.1) camPos.y = -2.1;
-      }
-      camTarget.set(speaker.x, speaker.y, speaker.z);
-      camera.position.lerp(camPos, Math.min(1, dt * 3.2));
-      camera.lookAt(camTarget);
-      void tmpV;
-      void cDist;
+      dialogueCamera(cam, st.dialogue, dt);
     } else {
+      setFov(cam, p.sprinting ? 66 : 58, dt);
       const yaw = refs.cam.yaw;
       const pitch = refs.cam.pitch;
-      const dist = p.sneaking ? refs.cam.dist * 0.85 : refs.cam.dist;
-      const cy = p.y + (p.sneaking ? 1.1 : 1.5);
+      const dist = p.sneaking ? refs.cam.dist * 0.82 : refs.cam.dist * 0.92;
+      const cy = p.y + (p.sneaking ? 0.95 : p.sprinting ? 1.05 : 1.3);
       camTarget.set(p.x, cy, p.z);
       const cx = p.x - Math.sin(yaw) * Math.cos(pitch) * dist;
       const cz = p.z - Math.cos(yaw) * Math.cos(pitch) * dist;
       let cyy = cy - Math.sin(pitch) * dist;
       const camGround = p.underground ? burrowFloor(cx, cz) + 0.4 : groundHeight(cx, cz) + 0.4;
-      let ceil = 100;
-      if (p.underground) ceil = -2.25;
       cyy = Math.max(cyy, camGround);
-      cyy = Math.min(cyy, ceil);
+      cyy = Math.min(cyy, p.underground ? -2.25 : 100);
       camPos.set(cx, cyy, cz);
-      camera.position.lerp(camPos, Math.min(1, dt * 12));
+      camera.position.lerp(camPos, 1 - Math.exp(-13 * dt));
       // тряска от укуса
       if (refs.cam.shake > 0.01) {
         refs.cam.shake = Math.max(0, refs.cam.shake - dt * 2.2);
-        camera.position.x += (Math.random() - 0.5) * refs.cam.shake * 0.35;
-        camera.position.y += (Math.random() - 0.5) * refs.cam.shake * 0.3;
+        camera.position.x += (Math.random() - 0.5) * refs.cam.shake * 0.2;
+        camera.position.y += (Math.random() - 0.5) * refs.cam.shake * 0.18;
       }
       camera.lookAt(camTarget);
     }
@@ -566,22 +554,12 @@ export function Player({ furLevel }: { furLevel: string }) {
   return (
     <group ref={group}>
       <RatModel furLevel={furLevel} />
-      <mesh position={[0, 0.05, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <circleGeometry args={[0.55, 20]} />
-        <meshBasicMaterial color="black" transparent opacity={0.25} depthWrite={false} />
-      </mesh>
+      {furLevel === "low" && (
+        <mesh position={[0, 0.05, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <circleGeometry args={[0.4, 20]} />
+          <meshBasicMaterial color="black" transparent opacity={0.25} depthWrite={false} />
+        </mesh>
+      )}
     </group>
   );
-}
-
-export function npcWorldPos(npcId: string): { x: number; y: number; z: number } | null {
-  switch (npcId) {
-    case "elder": return { x: NPC_SPOTS.elder.x, y: groundHeight(NPC_SPOTS.elder.x, NPC_SPOTS.elder.z), z: NPC_SPOTS.elder.z };
-    case "mila": return { x: NPC_SPOTS.mila.x, y: groundHeight(NPC_SPOTS.mila.x, NPC_SPOTS.mila.z), z: NPC_SPOTS.mila.z };
-    case "frog": return { x: NPC_SPOTS.frog.x, y: groundHeight(NPC_SPOTS.frog.x, NPC_SPOTS.frog.z), z: NPC_SPOTS.frog.z };
-    case "sparrow": return { x: NPC_SPOTS.sparrow.x, y: groundHeight(NPC_SPOTS.sparrow.x, NPC_SPOTS.sparrow.z), z: NPC_SPOTS.sparrow.z };
-    case "beetle": return { x: NPC_SPOTS.beetle.x, y: burrowFloor(NPC_SPOTS.beetle.x, NPC_SPOTS.beetle.z), z: NPC_SPOTS.beetle.z };
-    case "peak": return { x: 0, y: groundHeight(0, -92) + 1, z: -92 };
-    default: return null;
-  }
 }

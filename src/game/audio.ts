@@ -22,7 +22,7 @@ function muted() {
   try { return useGame.getState().muted; } catch { return false; }
 }
 
-export function voiceBlip(who: string, lineIndex: number) {
+export function voiceBlip(who: string, lineIndex: number, length = 0) {
   if (muted()) return;
   const c = ac(); if (!c) return;
   const t0 = c.currentTime;
@@ -34,7 +34,7 @@ export function voiceBlip(who: string, lineIndex: number) {
     who === "beetle" ? 300 :
     who === "sparrow" ? 700 :
     who === "hero" ? 420 : 400;
-  const n = 3 + ((lineIndex * 7 + base) % 4);
+  const n = Math.max(3 + ((lineIndex * 7 + base) % 4), Math.min(24, Math.round(length / 5)));
   for (let i = 0; i < n; i++) {
     const o = c.createOscillator();
     const g = c.createGain();
@@ -44,7 +44,7 @@ export function voiceBlip(who: string, lineIndex: number) {
     o.frequency.setValueAtTime(f, t);
     o.frequency.exponentialRampToValueAtTime(Math.max(40, f * (0.7 + Math.random() * 0.6)), t + 0.08);
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.12, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(o.type === "square" ? 0.055 : 0.1, t + 0.015);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.085);
     o.connect(g).connect(c.destination);
     o.start(t); o.stop(t + 0.1);
@@ -154,4 +154,21 @@ export function playGrowl() {
   g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
   o.connect(g).connect(c.destination);
   o.start(t); o.stop(t + 0.5);
+}
+
+export function playSplash() {
+  if (muted()) return;
+  const c = ac(); if (!c) return;
+  const t = c.currentTime;
+  const len = Math.floor(c.sampleRate * 0.45);
+  const buf = c.createBuffer(1, len, c.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
+  const src = c.createBufferSource(); src.buffer = buf;
+  const f = c.createBiquadFilter(); f.type = "bandpass"; f.Q.value = 0.9;
+  f.frequency.setValueAtTime(1900, t);
+  f.frequency.exponentialRampToValueAtTime(550, t + 0.4);
+  const g = c.createGain(); g.gain.value = 0.14;
+  src.connect(f).connect(g).connect(c.destination);
+  src.start(t);
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Heart, Zap, Footprints, EyeOff, ArrowBigUp, Cookie, Eye, TriangleAlert, Navigation, Volume2, VolumeX, CircleHelp } from "lucide-react";
 import { useGame, QUESTS, refs, objectiveFor } from "../game/store";
 import { voiceBlip } from "../game/audio";
+import { INTRO } from "../game/cine";
 
 function wrap(a: number) {
   while (a > Math.PI) a -= Math.PI * 2;
@@ -115,24 +116,88 @@ function Compass() {
   );
 }
 
+// печатает текст; пока печатает — персонаж «говорит»
+function useTypewriter(text: string, who: "hero" | "npc", voice: string, key: string) {
+  const [state, setState] = useState({ key: "", n: 0 });
+  const n = state.key === key ? state.n : 0;
+  useEffect(() => {
+    if (!text) return;
+    voiceBlip(voice, key.length + text.length, text.length);
+    refs.talking = who;
+    setState({ key, n: 0 });
+    let i = 0;
+    const id = setInterval(() => {
+      i += 1;
+      setState((s) => ({ key, n: Math.max(s.key === key ? s.n : 0, i) }));
+      if (i >= text.length) { clearInterval(id); refs.talking = null; }
+    }, 34);
+    return () => { clearInterval(id); refs.talking = null; };
+  }, [key]);
+  const done = n >= text.length;
+  useEffect(() => { if (done) refs.talking = null; }, [done, key]);
+  return { shown: text.slice(0, n), done, finish: () => setState({ key, n: text.length }) };
+}
+
+// ── Пролог: субтитры и киноплашки ──
+function IntroOverlay() {
+  const index = useGame((s) => s.introLine);
+  const text = INTRO[index]?.text ?? "";
+  const { shown, done, finish } = useTypewriter(text, "hero", "hero", `intro-${index}`);
+  const next = () => {
+    if (!done) finish();
+    else refs.intro.next = true;
+  };
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      if (e.code === "Escape" || e.code === "KeyQ") refs.intro.skip = true;
+      else if (e.code === "KeyE" || e.code === "Space" || e.code === "Enter") { e.preventDefault(); next(); }
+    };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  });
+  return (
+    <div className="absolute inset-0 z-30" onClick={next}>
+      <div className="intro-fade pointer-events-none absolute inset-0 bg-black" />
+      <div className="absolute top-0 right-0 left-0 h-[11vh] bg-black" />
+      <div className="absolute right-0 bottom-0 left-0 h-[11vh] bg-black" />
+      {index < 2 && (
+        <div className="intro-title absolute top-[18vh] right-0 left-0 text-center text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.9)]">
+          <div className="text-xs font-bold tracking-[0.5em] text-amber-200 uppercase">Глава 1</div>
+          <div className="text-4xl font-black tracking-wide md:text-5xl">Отражение</div>
+        </div>
+      )}
+      {text && (
+        <div className="absolute right-0 bottom-[12vh] left-0 px-6 text-center">
+          <div className="mb-1 text-xs font-black tracking-widest text-amber-300 uppercase">Шустрик</div>
+          <p className="mx-auto max-w-2xl text-sm leading-snug font-semibold text-white italic drop-shadow-[0_2px_6px_rgba(0,0,0,1)] md:text-xl">{shown}</p>
+        </div>
+      )}
+      <button
+        onClick={(e) => { e.stopPropagation(); refs.intro.skip = true; }}
+        className="absolute right-4 bottom-[3vh] rounded-full border border-white/25 px-4 py-1.5 text-xs font-bold text-white/70 hover:bg-white/10"
+      >
+        Пропустить [Q]
+      </button>
+      <div className="absolute bottom-[4vh] left-4 text-xs text-white/40">E / Пробел / клик — дальше</div>
+    </div>
+  );
+}
+
+export function Intro() {
+  return <IntroOverlay />;
+}
+
 function DialogueBox() {
   const dlg = useGame((s) => s.dialogue);
   const advance = useGame((s) => s.advanceDialogue);
-  const [shown, setShown] = useState("");
   const line = dlg?.lines[dlg.index];
-  useEffect(() => {
-    if (!dlg || !line) return;
-    setShown("");
-    voiceBlip(dlg.npcId === "peak" ? "peak" : line.speaker === "hero" ? "hero" : dlg.npcId, dlg.index);
-    let i = 0;
-    const full = line.text;
-    const id = setInterval(() => {
-      i += 2;
-      setShown(full.slice(0, i));
-      if (i >= full.length) clearInterval(id);
-    }, 24);
-    return () => clearInterval(id);
-  }, [dlg?.index, dlg?.npcId]);
+  const { shown, done, finish } = useTypewriter(
+    line?.text ?? "",
+    line?.speaker ?? "npc",
+    !dlg ? "hero" : line?.speaker === "hero" ? "hero" : dlg.npcId,
+    dlg ? `${dlg.npcId}-${dlg.index}` : "none"
+  );
   useEffect(() => {
     if (!dlg) return;
     const h = (e: KeyboardEvent) => {
@@ -140,25 +205,26 @@ function DialogueBox() {
       const code = (e.code || "").toLowerCase();
       if (code === "keye" || k === "e" || k === "у" || k === " " || k === "enter" || code === "space" || code === "enter") {
         e.preventDefault();
-        if (line && shown.length < line.text.length) setShown(line.text);
+        if (e.repeat) return;
+        if (!done) finish();
         else advance();
       }
     };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
-  }, [dlg, line, shown, advance]);
+  }, [dlg, done, finish, advance]);
   if (!dlg || !line) return null;
   const isHero = line.speaker === "hero";
   return (
-    <div className="pointer-events-auto absolute right-0 bottom-0 left-0 z-30 px-4 pb-[14vh]">
+    <div className="pointer-events-auto absolute right-0 bottom-0 left-0 z-30 px-4 pb-[2vh]">
       <div className="mx-auto max-w-3xl">
         <div className="mb-2 flex items-center justify-between text-xs text-white/60">
           <span>{dlg.index + 1} / {dlg.lines.length}</span>
-          <span className="italic">камера: {isHero ? "наш герой" : "собеседник"} • E — дальше</span>
+          <span className="italic">E / Пробел — дальше</span>
         </div>
         <button
           onClick={() => {
-            if (line && shown.length < line.text.length) setShown(line.text);
+            if (!done) finish();
             else advance();
           }}
           className="w-full rounded-2xl border border-white/15 bg-[#14100c]/90 p-4 text-left shadow-2xl backdrop-blur-md transition hover:bg-[#1d1610]/95"
@@ -170,7 +236,7 @@ function DialogueBox() {
             >
               {isHero ? "Шустрик" : dlg.npcName}
             </span>
-            {!isHero && <Volume2 className="h-3.5 w-3.5 animate-pulse text-white/50" />}
+            {!done && <Volume2 className="h-3.5 w-3.5 animate-pulse text-white/50" />}
           </div>
           <p className="min-h-[3rem] text-[15px] leading-relaxed text-amber-50 md:text-base">{shown}<span className="animate-pulse">▍</span></p>
         </button>
@@ -318,7 +384,7 @@ export function HUD() {
                 <b className="text-amber-200">WASD / стрелки</b> — движение<br />
                 <b className="text-amber-200">Мышь</b> — камера (без инверсии)<br />
                 <b className="text-amber-200">Space</b> — прыжок<br />
-                <b className="text-amber-200">Shift</b> — быстрый бег<br />
+                <b className="text-amber-200">Shift</b> — бег на четырёх лапах<br />
                 <b className="text-amber-200">C / Ctrl</b> — украдка<br />
                 <b className="text-amber-200">E / Enter / ЛКМ</b> — говорить/брать<br />
                 <b className="text-amber-200">F / G / ЛКМ (держать)</b> — грызть<br />

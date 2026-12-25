@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { refs, useGame } from "./store";
 import { groundHeight, PREDATOR_HOME, TREES } from "./world";
 import { playGrowl } from "./audio";
+import { createFox, createOwl } from "./models/creatures";
 
 // деревья блокируют взгляд: дешёвая 2D-проверка отрезка
 function blockedByTree(ax: number, az: number, bx: number, bz: number): boolean {
@@ -34,9 +35,8 @@ function usePredEntry(id: string) {
 // ── ЛИС ──
 export function Fox({ id, waypoints, color = "#c96a2e" }: { id: string; waypoints: { x: number; z: number }[]; color?: string }) {
   const g = useRef<THREE.Group>(null);
-  const bodyRef = useRef<THREE.Group>(null);
-  const tailRef = useRef<THREE.Group>(null);
-  const headRef = useRef<THREE.Group>(null);
+  const graphics = useGame((s) => s.graphics);
+  const model = useMemo(() => createFox(graphics, color), [graphics, color]);
   const coneRef = useRef<THREE.Mesh>(null);
   const entry = usePredEntry(id);
   const st = useRef({ wp: 0, wait: 0, yaw: 0, alert: 0, chase: false, loseT: 0, growled: false, lunge: 0 });
@@ -48,7 +48,10 @@ export function Fox({ id, waypoints, color = "#c96a2e" }: { id: string; waypoint
     const p = refs.player;
     const gs = useGame.getState();
     // кат-сцена (диалог): хищники полностью бездействуют
-    if (gs.phase !== "playing" || gs.dialogue) return;
+    if (gs.phase !== "playing" || gs.dialogue) {
+      model.update(dt, state.clock.elapsedTime, 0, 0, false, 0);
+      return;
+    }
     // сброс после смерти/рестарта: назад на точку патруля, подальше от игрока
     if (lastReset.current !== refs.predReset) {
       lastReset.current = refs.predReset;
@@ -160,23 +163,11 @@ export function Fox({ id, waypoints, color = "#c96a2e" }: { id: string; waypoint
     if (g.current) {
       g.current.position.y = fy;
       g.current.rotation.y = s.yaw;
-      // беговая анимация
-      const t = state.clock.elapsedTime;
-      const run = speed > 0 ? 1 : 0;
-      g.current.position.y += Math.abs(Math.sin(t * (s.chase ? 11 : 7))) * 0.08 * run;
-      if (bodyRef.current) {
-        bodyRef.current.rotation.x = s.lunge > 0 ? -0.4 : s.chase ? -0.1 : Math.sin(t * 7) * 0.03 * run;
-        bodyRef.current.position.y = 0.75 + (s.chase ? 0.05 : Math.sin(t * 2) * 0.02);
-      }
-      if (tailRef.current) tailRef.current.rotation.y = Math.sin(t * (s.chase ? 6 : 2.5)) * 0.35;
-      if (headRef.current) {
-        headRef.current.rotation.y = s.chase ? 0 : Math.sin(t * 0.9) * 0.4;
-        headRef.current.rotation.x = s.lunge > 0 ? 0.4 : 0;
-      }
+      model.update(dt, state.clock.elapsedTime, speed, s.alert, s.chase, s.lunge);
       if (coneRef.current) {
         const m = coneRef.current.material as THREE.MeshBasicMaterial;
         m.color.set(s.chase ? "#ff3b30" : s.alert > 30 ? "#ffb800" : "#7ee2a8");
-        m.opacity = s.chase ? 0.28 : 0.12 + (s.alert / 100) * 0.15;
+        m.opacity = s.chase ? 0.2 : 0.06 + (s.alert / 100) * 0.12;
       }
     }
     entry.x = fx; entry.z = fz; entry.y = fy; entry.alert = s.alert; entry.chasing = s.chase;
@@ -185,69 +176,11 @@ export function Fox({ id, waypoints, color = "#c96a2e" }: { id: string; waypoint
   const start = waypoints[0];
   return (
     <group ref={g} position={[start.x, groundHeight(start.x, start.z), start.z]}>
-      <group ref={bodyRef} position={[0, 0.75, 0]}>
-        {/* тело */}
-        <mesh castShadow position={[0, 0, 0]} scale={[1, 0.9, 1.6]}>
-          <sphereGeometry args={[0.5, 14, 12]} />
-          <meshStandardMaterial color={color} roughness={0.9} />
-        </mesh>
-        {/* грудь белая */}
-        <mesh position={[0, -0.15, 0.35]} scale={[0.7, 0.6, 0.9]}>
-          <sphereGeometry args={[0.4, 12, 10]} />
-          <meshStandardMaterial color="#f2e4d0" roughness={0.9} />
-        </mesh>
-        {/* голова */}
-        <group ref={headRef} position={[0, 0.35, 0.75]}>
-          <mesh castShadow scale={[0.9, 0.85, 0.9]}>
-            <sphereGeometry args={[0.32, 14, 12]} />
-            <meshStandardMaterial color={color} roughness={0.9} />
-          </mesh>
-          <mesh position={[0, -0.05, 0.35]} scale={[0.55, 0.5, 0.9]}>
-            <sphereGeometry args={[0.2, 10, 8]} />
-            <meshStandardMaterial color="#f2e4d0" roughness={0.9} />
-          </mesh>
-          <mesh position={[0, -0.02, 0.52]}>
-            <sphereGeometry args={[0.06, 8, 6]} />
-            <meshStandardMaterial color="#1a1210" roughness={0.4} />
-          </mesh>
-          {/* уши */}
-          {[-0.18, 0.18].map((x, i) => (
-            <mesh key={i} position={[x, 0.32, -0.05]} rotation={[0, 0, x > 0 ? -0.2 : 0.2]}>
-              <coneGeometry args={[0.12, 0.3, 6]} />
-              <meshStandardMaterial color={color} roughness={0.9} />
-            </mesh>
-          ))}
-          {/* глаза */}
-          {[-0.13, 0.13].map((x, i) => (
-            <mesh key={i} position={[x, 0.1, 0.26]}>
-              <sphereGeometry args={[0.05, 8, 6]} />
-              <meshStandardMaterial color="#14100c" roughness={0.2} />
-            </mesh>
-          ))}
-        </group>
-        {/* ноги */}
-        {[[-0.28, 0.4], [0.28, 0.4], [-0.28, -0.45], [0.28, -0.45]].map(([x, z], i) => (
-          <mesh key={i} position={[x, -0.45, z]} castShadow>
-            <cylinderGeometry args={[0.09, 0.07, 0.6, 6]} />
-            <meshStandardMaterial color="#5a3319" roughness={1} />
-          </mesh>
-        ))}
-        {/* хвост */}
-        <group ref={tailRef} position={[0, 0.1, -0.75]}>
-          <mesh castShadow position={[0, 0.1, -0.5]} rotation={[0.5, 0, 0]} scale={[1, 1, 1.6]}>
-            <sphereGeometry args={[0.28, 12, 10]} />
-            <meshStandardMaterial color={color} roughness={0.95} />
-          </mesh>
-          <mesh position={[0, 0.25, -1.15]}>
-            <sphereGeometry args={[0.2, 10, 8]} />
-            <meshStandardMaterial color="#f2e4d0" roughness={0.95} />
-          </mesh>
-        </group>
-      </group>
+      <primitive object={model.group} />
       {/* конус зрения */}
       <mesh ref={coneRef} position={[0, 0.25, 4.2]} rotation={[-Math.PI / 2, 0, 0]}>
-        <circleGeometry args={[7, 20, Math.PI / 2 - 0.55, 1.1]} />
-        <meshBasicMaterial color="#7ee2a8" transparent opacity={0.12} depthWrite={false} side={THREE.DoubleSide} />
+        <circleGeometry args={[7, 20, -Math.PI / 2 - 0.55, 1.1]} />
+        <meshBasicMaterial color="#7ee2a8" transparent opacity={0.08} depthWrite={false} side={THREE.DoubleSide} />
       </mesh>
       {/* знак ! */}
       <AlertMark getAlert={() => st.current.alert} getChase={() => st.current.chase} />
@@ -261,13 +194,17 @@ function AlertMark({ getAlert, getChase }: { getAlert: () => number; getChase: (
     if (!ref.current) return;
     const a = getAlert();
     ref.current.visible = a > 25;
-    ref.current.position.y = 2.6 + Math.sin(performance.now() * 0.005) * 0.12;
+    ref.current.position.y = 2.3 + Math.sin(performance.now() * 0.005) * 0.12;
     ref.current.lookAt(refs.player.x, ref.current.getWorldPosition(new THREE.Vector3()).y, refs.player.z);
   });
   return (
     <group ref={ref} position={[0, 2.6, 0]}>
-      <mesh>
-        <sphereGeometry args={[0.28, 12, 10]} />
+      <mesh position={[0, 0.14, 0]}>
+        <cylinderGeometry args={[0.1, 0.05, 0.38, 10]} />
+        <meshBasicMaterial color={getChase() ? "#ff3b30" : "#ffb800"} />
+      </mesh>
+      <mesh position={[0, -0.18, 0]}>
+        <sphereGeometry args={[0.07, 10, 8]} />
         <meshBasicMaterial color={getChase() ? "#ff3b30" : "#ffb800"} />
       </mesh>
     </group>
@@ -277,8 +214,8 @@ function AlertMark({ getAlert, getChase }: { getAlert: () => number; getChase: (
 // ── СОВА ──
 export function Owl() {
   const g = useRef<THREE.Group>(null);
-  const wingL = useRef<THREE.Group>(null);
-  const wingR = useRef<THREE.Group>(null);
+  const graphics = useGame((s) => s.graphics);
+  const model = useMemo(() => createOwl(graphics), [graphics]);
   const entry = usePredEntry("owl");
   const s = useRef({ ang: 0, alert: 0, swoop: 0, cd: 0, tx: 0, tz: 0, chasing: false });
   const lastReset = useRef(-1);
@@ -337,8 +274,7 @@ export function Owl() {
     }
     // взмахи
     const flap = st.swoop > 0 ? 18 : 6;
-    if (wingL.current) wingL.current.rotation.z = Math.sin(t * flap) * 0.7;
-    if (wingR.current) wingR.current.rotation.z = -Math.sin(t * flap) * 0.7;
+    model.flap(t, flap);
 
     entry.x = g.current.position.x; entry.z = g.current.position.z;
     entry.y = g.current.position.y; entry.alert = st.alert; entry.chasing = st.chasing;
@@ -346,31 +282,7 @@ export function Owl() {
 
   return (
     <group ref={g} position={[20, 20, -30]}>
-      <mesh castShadow>
-        <sphereGeometry args={[0.55, 14, 12]} />
-        <meshStandardMaterial color="#6b5a4a" roughness={0.9} />
-      </mesh>
-      {/* глаза */}
-      {[-0.2, 0.2].map((x, i) => (
-        <group key={i} position={[x, 0.15, 0.45]}>
-          <mesh><sphereGeometry args={[0.16, 10, 8]} /><meshStandardMaterial color="#f5e9c8" /></mesh>
-          <mesh position={[0, 0, 0.1]}><sphereGeometry args={[0.07, 8, 6]} /><meshBasicMaterial color="black" /></mesh>
-        </group>
-      ))}
-      <mesh position={[0, -0.1, 0.5]}><coneGeometry args={[0.08, 0.18, 6]} /><meshStandardMaterial color="#e8a93d" /></mesh>
-      {/* крылья */}
-      <group ref={wingL} position={[-0.5, 0.1, 0]}>
-        <mesh position={[-0.7, 0, 0]} scale={[1.6, 0.12, 0.9]}>
-          <boxGeometry args={[1.2, 0.1, 0.8]} />
-          <meshStandardMaterial color="#54463a" roughness={0.95} />
-        </mesh>
-      </group>
-      <group ref={wingR} position={[0.5, 0.1, 0]}>
-        <mesh position={[0.7, 0, 0]} scale={[1.6, 0.12, 0.9]}>
-          <boxGeometry args={[1.2, 0.1, 0.8]} />
-          <meshStandardMaterial color="#54463a" roughness={0.95} />
-        </mesh>
-      </group>
+      <primitive object={model.group} />
       {/* тень на земле */}
       <mesh position={[0, -12, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <circleGeometry args={[1.2, 16]} />
@@ -380,12 +292,84 @@ export function Owl() {
   );
 }
 
+// ── тело змеи: гладкая извивающаяся трубка ──
+function createSnakeBody() {
+  const RINGS = 70, RAD = 14;
+  const pos = new Float32Array((RINGS + 1) * (RAD + 1) * 3);
+  const col = new Float32Array(pos.length);
+  const idx: number[] = [];
+  const a = new THREE.Color("#4d7038"), b = new THREE.Color("#2c4020"), belly = new THREE.Color("#c9c27a"), c = new THREE.Color();
+  for (let i = 0; i <= RINGS; i++)
+    for (let j = 0; j <= RAD; j++) {
+      const ang = (j / RAD) * Math.PI * 2;
+      c.copy(Math.sin(i * 0.8) * Math.cos(ang * 3) > 0.25 ? b : a);
+      if (Math.sin(ang) < -0.55) c.copy(belly);
+      c.toArray(col, (i * (RAD + 1) + j) * 3);
+      if (i < RINGS && j < RAD) {
+        const v = i * (RAD + 1) + j, w = v + RAD + 1;
+        idx.push(v, v + 1, w, w, v + 1, w + 1);
+      }
+    }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  geo.setIndex(idx);
+  const group = new THREE.Group();
+  const mesh = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.4, clearcoat: 0.6 }));
+  mesh.castShadow = true;
+  mesh.frustumCulled = false;
+  group.add(mesh);
+  const head = new THREE.Group();
+  group.add(head);
+  const sph = new THREE.SphereGeometry(1, 20, 16);
+  const add = (color: string, p: [number, number, number], sc: [number, number, number]) => {
+    const m = new THREE.Mesh(sph, new THREE.MeshStandardMaterial({ color, roughness: 0.35 }));
+    m.position.set(...p); m.scale.set(...sc); m.castShadow = true;
+    head.add(m);
+    return m;
+  };
+  add("#557d3a", [0, 0, 0.08], [0.24, 0.16, 0.34]);
+  for (const x of [-0.14, 0.14]) {
+    add("#ffdf3d", [x, 0.08, 0.24], [0.06, 0.06, 0.05]);
+    add("#120c06", [x * 1.12, 0.08, 0.285], [0.012, 0.045, 0.012]);
+  }
+  const tongue = add("#d94f6b", [0, -0.04, 0.5], [0.022, 0.008, 0.17]);
+  const update = (t: number, chase: boolean) => {
+    const speed = chase ? 11 : 2.5;
+    for (let i = 0; i <= RINGS; i++) {
+      const u = i / RINGS;
+      const z = 0.15 - u * 3.1;
+      const wave = (k: number) => Math.sin(k * 9 - t * speed) * 0.34 * Math.min(1, k * 2.4);
+      const x = wave(u);
+      const y = 0.16 + Math.max(0, 1 - u * 3.2) ** 2 * 0.45;
+      const slope = (wave(u + 0.01) - wave(u - 0.01)) / 0.062;
+      const len = Math.hypot(1, slope);
+      const r = 0.19 * (1 - u * 0.92) + 0.008;
+      for (let j = 0; j <= RAD; j++) {
+        const ang = (j / RAD) * Math.PI * 2;
+        const o = (i * (RAD + 1) + j) * 3;
+        pos[o] = x + (Math.cos(ang) * r) / len;
+        pos[o + 1] = y + Math.sin(ang) * r * 0.85;
+        pos[o + 2] = z + (Math.cos(ang) * r * slope) / len;
+      }
+    }
+    geo.attributes.position.needsUpdate = true;
+    geo.computeVertexNormals();
+    head.position.set(0, 0.64 + Math.sin(t * 2) * 0.03, 0.22);
+    tongue.visible = Math.sin(t * (chase ? 14 : 5)) > 0.2;
+  };
+  update(0, false);
+  return { group, update };
+}
+
 // ── ЗМЕЯ ──
 export function Snake() {
   const g = useRef<THREE.Group>(null);
   const entry = usePredEntry("snake");
   const s = useRef({ alert: 0, chasing: false, yaw: 0, loseT: 0, phase: 0 });
   const home = PREDATOR_HOME.snake;
+  const body = useMemo(() => createSnakeBody(), []);
+  useFrame((state) => body.update(state.clock.elapsedTime, s.current.chasing));
 
   const lastReset = useRef(-1);
   useFrame((state, dtRaw) => {
@@ -449,29 +433,7 @@ export function Snake() {
 
   return (
     <group ref={g} position={[home.x, groundHeight(home.x, home.z), home.z]}>
-      {/* тело — из сегментов */}
-      {Array.from({ length: 7 }).map((_, i) => (
-        <mesh key={i} position={[Math.sin(i * 0.9) * 0.35, 0.2 + (i === 0 ? 0.35 : 0), -i * 0.42]} castShadow scale={[1 - i * 0.08, 1 - i * 0.08, 1]}>
-          <sphereGeometry args={[0.32, 12, 10]} />
-          <meshStandardMaterial color={i % 2 ? "#3d5a2e" : "#4d7038"} roughness={0.7} />
-        </mesh>
-      ))}
-      {/* голова */}
-      <mesh position={[0, 0.62, 0.35]} scale={[1.1, 0.8, 1.3]} castShadow>
-        <sphereGeometry args={[0.3, 12, 10]} />
-        <meshStandardMaterial color="#557d3a" roughness={0.6} />
-      </mesh>
-      {[-0.14, 0.14].map((x, i) => (
-        <mesh key={i} position={[x, 0.7, 0.55]}>
-          <sphereGeometry args={[0.06, 8, 6]} />
-          <meshBasicMaterial color="#ffdf3d" />
-        </mesh>
-      ))}
-      {/* язык */}
-      <mesh position={[0, 0.55, 0.75]} rotation={[0, 0, 0]}>
-        <boxGeometry args={[0.04, 0.02, 0.3]} />
-        <meshBasicMaterial color="#d94f6b" />
-      </mesh>
+      <primitive object={body.group} />
     </group>
   );
 }

@@ -1,11 +1,14 @@
 import { create } from "zustand";
+import type { Emote } from "./models/ratRig";
 
-export type Phase = "menu" | "playing" | "dead" | "victory";
+export type Phase = "menu" | "intro" | "playing" | "dead" | "victory";
 export type Graphics = "low" | "medium" | "high" | "ultra";
 
 export interface DialogueLine {
   speaker: "hero" | "npc";
   text: string;
+  emote?: Emote; // жест говорящего
+  react?: Emote; // реакция слушающего крысёнка
 }
 
 export interface DialogueState {
@@ -48,6 +51,7 @@ interface GameState {
   muted: boolean;
   showHelp: boolean;
   cinBar: boolean; // cinematic bars
+  introLine: number;
 
   set: (p: Partial<GameState>) => void;
   damage: (halves: number) => void;
@@ -90,6 +94,7 @@ export const useGame = create<GameState>((set, get) => ({
   muted: false,
   showHelp: true,
   cinBar: false,
+  introLine: 0,
 
   set: (p) => set(p),
   damage: (halves) => {
@@ -119,6 +124,7 @@ export const useGame = create<GameState>((set, get) => ({
       if (d.onDone === "metFrog") quest = Math.max(quest, 4);
       if (d.onDone === "metSparrow" && quest < 5) quest = 5;
       set({ dialogue: null, cinBar: false, flags, quest });
+      refs.talking = null;
     }
   },
   setQuest: (q) => set({ quest: q }),
@@ -163,6 +169,10 @@ export const refs = {
   threatClosest: null as null | { angle: number; dist: number },
   objective: { x: 0, z: -92 },
   time: 0,
+  /** кто сейчас произносит реплику (пока печатается текст) */
+  talking: null as null | "hero" | "npc",
+  /** состояние катсцены-пролога */
+  intro: { emote: "idle" as Emote, crouch: 0, index: 0, t: 0, next: false, skip: false },
 };
 
 export const QUESTS = [
@@ -182,7 +192,7 @@ export function objectiveFor(quest: number): { x: number; z: number; label: stri
     case 2: return { x: -9, z: 19, label: "Мила" };
     case 3: return { x: 12, z: 10, label: "Семечки" };
     case 4: return { x: -13, z: -19, label: "Лягушка Ква" };
-    case 5: return { x: 6, z: -50, label: "Воробей" };
+    case 5: return { x: 3, z: -48.5, label: "Воробей" };
     default: return { x: 0, z: -92, label: "Пик горы" };
   }
 }

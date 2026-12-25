@@ -19,6 +19,20 @@ export function smoothstep(a: number, b: number, x: number) {
 
 // Высота поверхности (без подземелья)
 export function groundHeight(x: number, z: number): number {
+  const h = rawHeight(x, z);
+  // смотровая площадка на вершине
+  const pd = Math.hypot(x - WORLD.peak.x, z - WORLD.peak.z);
+  if (pd < 7) return lerp(rawHeight(WORLD.peak.x, WORLD.peak.z), h, smoothstep(3.6, 7, pd));
+  // ровная площадка под лужей из пролога
+  const d = Math.hypot(x - PUDDLE.x, z - PUDDLE.z);
+  if (d >= PUDDLE.r + 3.4) return h;
+  return lerp(rawHeight(PUDDLE.x, PUDDLE.z), h, smoothstep(PUDDLE.r + 1.2, PUDDLE.r + 3.4, d));
+}
+
+/** лужа, у которой начинается игра */
+export const PUDDLE = { x: -6, z: 36, r: 1.7 };
+
+function rawHeight(x: number, z: number): number {
   // базовые холмы
   let h =
     Math.sin(x * 0.08) * Math.cos(z * 0.07) * 0.9 +
@@ -161,7 +175,7 @@ export const NPC_SPOTS = {
   mila: { x: -9, z: 19 },
   beetle: { x: 4, z: 30, under: true },
   frog: { x: -13, z: -19 },
-  sparrow: { x: 6, z: -50 },
+  sparrow: { x: 3, z: -48.5 },
 };
 
 // Грызаемое / собираемое
@@ -175,7 +189,7 @@ export const SEEDS: { id: string; x: number; z: number; under: boolean }[] = [
   { id: "s1", x: -6, z: 26, under: true },
   { id: "s2", x: 12, z: 10, under: false },
   { id: "s3", x: -13, z: -15, under: false },
-  { id: "s4", x: 5, z: -48, under: false },
+  { id: "s4", x: 8.5, z: -45, under: false },
   { id: "s5", x: -3, z: -66, under: false },
 ];
 

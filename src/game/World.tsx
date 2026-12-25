@@ -1,14 +1,36 @@
-import { useMemo, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useEffect, useMemo, useRef } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { Sky, Stars } from "@react-three/drei";
-import { groundHeight, burrowFloor, TREES, ROCKS, BURROW_PORTALS, GNAW_SPOTS, SEEDS, GRASS_PATCHES, UNDER_Y } from "./world";
-import { refs, useGame, objectiveFor } from "./store";
+import { Grass, Litter, Tree, rng, dotTexture } from "./Foliage";
+import { Puddle } from "./Cutscene";
+import { groundHeight, burrowFloor, TREES, ROCKS, BURROW_PORTALS, GNAW_SPOTS, SEEDS, PUDDLE, UNDER_Y } from "./world";
+import { refs, useGame } from "./store";
 
 // ── Террейн с вертексными цветами ──
 function Terrain() {
+  const grain = useMemo(() => {
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = 256;
+    const c = cv.getContext("2d")!;
+    c.fillStyle = "#e2e2e2"; c.fillRect(0, 0, 256, 256);
+    const rand = rng(11);
+    for (let i = 0; i < 4200; i++) {
+      const v = 165 + Math.floor(rand() * 90);
+      c.fillStyle = `rgb(${v},${v},${v - 8})`;
+      c.beginPath();
+      c.ellipse(rand() * 256, rand() * 256, 1 + rand() * 3, 0.8 + rand() * 1.8, rand() * 3, 0, 7);
+      c.fill();
+    }
+    const t = new THREE.CanvasTexture(cv);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(70, 70);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    return t;
+  }, []);
   const geo = useMemo(() => {
-    const size = 240, seg = 150;
+    const size = 240, seg = 260;
     const g = new THREE.PlaneGeometry(size, size, seg, seg);
     g.rotateX(-Math.PI / 2);
     const pos = g.attributes.position;
@@ -19,6 +41,7 @@ function Terrain() {
     const cRock = new THREE.Color("#7a7d84");
     const cSnow = new THREE.Color("#eef2f5");
     const cSand = new THREE.Color("#9a8a68");
+    const cMud = new THREE.Color("#4a3a28");
     const tmp = new THREE.Color();
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i);
@@ -34,7 +57,10 @@ function Terrain() {
         tmp.copy(cGrass).lerp(cGrass2, (n + 1) / 2);
         if (Math.abs(x) < 3 && z > -80 && z < 35) tmp.lerp(cDirt, 0.55); // тропа
         if (Math.hypot(x, z - 34) < 5) tmp.lerp(cDirt, 0.6);
+        const wet = 1 - THREE.MathUtils.smoothstep(Math.hypot(x - PUDDLE.x, z - PUDDLE.z), PUDDLE.r, PUDDLE.r + 1.3);
+        tmp.lerp(cMud, wet);
       }
+      tmp.offsetHSL(Math.sin(x * 0.9 + z * 0.4) * 0.008, 0, Math.sin(x * 1.7) * Math.sin(z * 1.9) * 0.025);
       colors[i * 3] = tmp.r; colors[i * 3 + 1] = tmp.g; colors[i * 3 + 2] = tmp.b;
     }
     g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
@@ -43,230 +69,8 @@ function Terrain() {
   }, []);
   return (
     <mesh geometry={geo} receiveShadow>
-      <meshStandardMaterial vertexColors roughness={0.95} metalness={0} />
+      <meshStandardMaterial vertexColors roughness={0.95} metalness={0} map={grain} />
     </mesh>
-  );
-}
-
-// ── Трава (instanced, ветер в шейдере) ──
-function Grass({ count }: { count: number }) {
-  const ref = useRef<THREE.InstancedMesh>(null);
-  const uTime = useMemo(() => ({ value: 0 }), []);
-  const mat = useMemo(() => {
-    const m = new THREE.MeshStandardMaterial({ color: "#5d9440", roughness: 0.9, side: THREE.DoubleSide });
-    m.onBeforeCompile = (sh) => {
-      (sh.uniforms as any).uTime = uTime;
-      sh.vertexShader = "uniform float uTime;\n" + sh.vertexShader.replace(
-        "#include <begin_vertex>",
-        `#include <begin_vertex>
-        #ifdef USE_INSTANCING
-          vec4 gp = instanceMatrix * vec4(0.,0.,0.,1.);
-          float sw = sin(uTime*2.0 + gp.x*0.9 + gp.z*0.7) * 0.16 * smoothstep(0.0,1.6,position.y);
-          transformed.x += sw; transformed.z += sw*0.6;
-          transformed.y -= abs(sw)*0.2;
-        #endif`
-      );
-    };
-    return m;
-  }, [uTime]);
-
-  const data = useMemo(() => {
-    const arr: { x: number; y: number; z: number; s: number; r: number; c: THREE.Color }[] = [];
-    let tries = 0;
-    while (arr.length < count && tries < count * 8) {
-      tries++;
-      const x = (Math.random() - 0.5) * 150;
-      const z = 45 - Math.random() * 135;
-      if (Math.abs(x) < 2.2 && z > -80) continue; // тропа
-      const streamD = Math.abs(z + 20 + Math.sin(x * 0.08) * 3);
-      if (streamD < 2) continue;
-      if (z < -72) continue; // гора лысая
-      // плотность по патчам
-      let inPatch = false;
-      for (const p of GRASS_PATCHES) {
-        if (Math.hypot(x - p.x, z - p.z) < p.r) { inPatch = true; break; }
-      }
-      if (!inPatch && Math.random() > 0.25) continue;
-      const y = groundHeight(x, z);
-      arr.push({
-        x, y: y - 0.05, z,
-        s: 0.7 + Math.random() * 1.1,
-        r: Math.random() * Math.PI,
-        c: new THREE.Color().setHSL(0.26 + Math.random() * 0.06, 0.55, 0.3 + Math.random() * 0.18),
-      });
-    }
-    return arr;
-  }, [count]);
-
-  useFrame((_, dt) => { uTime.value += dt; });
-
-  useMemo(() => {}, []);
-  return (
-    <instancedMesh
-      ref={ref}
-      args={[undefined, undefined, Math.max(1, data.length)]}
-      material={mat}
-      frustumCulled={false}
-    >
-      <coneGeometry args={[0.09, 1.9, 4, 1, true]} />
-      {data.map((d, i) => (
-        <Instance key={i} x={d.x} y={d.y} z={d.z} s={d.s} r={d.r} c={d.c} />
-      ))}
-    </instancedMesh>
-  );
-}
-
-function Instance({ x, y, z, s, r, c }: { x: number; y: number; z: number; s: number; r: number; c: THREE.Color }) {
-  const ref = useRef<THREE.Object3D>(null);
-  useFrame(() => {});
-  return (
-    <object3D
-      ref={ref as any}
-      position={[x, y + 0.9 * s, z]}
-      rotation={[0, r, 0]}
-      scale={[s, s * (0.9 + Math.random() * 0.4), s]}
-    >
-      <meshStandardMaterial color={c} roughness={0.9} />
-    </object3D>
-  );
-}
-
-// Правильный instancing через useEffect — упростим: задаём матрицы вручную
-import { useEffect } from "react";
-function GrassFixed({ count }: { count: number }) {
-  const meshRef = useRef<THREE.InstancedMesh>(null);
-  const uTime = useMemo(() => ({ value: 0 }), []);
-  const mat = useMemo(() => {
-    const m = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.9 });
-    m.onBeforeCompile = (sh) => {
-      (sh.uniforms as any).uTime = uTime;
-      sh.vertexShader = "uniform float uTime;\n" + sh.vertexShader.replace(
-        "#include <begin_vertex>",
-        `#include <begin_vertex>
-        #ifdef USE_INSTANCING
-          vec4 gp = instanceMatrix * vec4(0.,0.,0.,1.);
-          float sw = sin(uTime*2.2 + gp.x*0.9 + gp.z*0.7) * 0.18 * smoothstep(0.0,1.8,position.y+0.9);
-          transformed.x += sw; transformed.z += sw*0.5;
-        #endif`
-      );
-    };
-    return m;
-  }, [uTime]);
-
-  const dummy = useMemo(() => new THREE.Object3D(), []);
-  useEffect(() => {
-    const mesh = meshRef.current;
-    if (!mesh) return;
-    let placed = 0; let tries = 0;
-    const col = new THREE.Color();
-    while (placed < count && tries < count * 10) {
-      tries++;
-      const x = (Math.random() - 0.5) * 150;
-      const z = 45 - Math.random() * 135;
-      if (Math.abs(x) < 2.2 && z > -80) continue;
-      const streamD = Math.abs(z + 20 + Math.sin(x * 0.08) * 3);
-      if (streamD < 2) continue;
-      if (z < -72) continue;
-      let inPatch = false;
-      for (const p of GRASS_PATCHES) {
-        if (Math.hypot(x - p.x, z - p.z) < p.r) { inPatch = true; break; }
-      }
-      if (!inPatch && Math.random() > 0.22) continue;
-      const y = groundHeight(x, z);
-      const s = 0.7 + Math.random() * 1.15;
-      dummy.position.set(x, y + 0.85 * s, z);
-      dummy.rotation.set((Math.random() - 0.5) * 0.25, Math.random() * Math.PI, (Math.random() - 0.5) * 0.25);
-      dummy.scale.set(s, s, s);
-      dummy.updateMatrix();
-      mesh.setMatrixAt(placed, dummy.matrix);
-      col.setHSL(0.24 + Math.random() * 0.08, 0.5 + Math.random() * 0.2, 0.28 + Math.random() * 0.2);
-      mesh.setColorAt(placed, col);
-      placed++;
-    }
-    mesh.count = placed;
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  }, [count, dummy]);
-
-  useFrame((_, dt) => { uTime.value += dt; });
-  return (
-    <instancedMesh ref={meshRef} args={[undefined, undefined, count]} material={mat} frustumCulled={false} castShadow={false} receiveShadow>
-      <coneGeometry args={[0.11, 1.9, 5, 1, true]} />
-    </instancedMesh>
-  );
-}
-
-// ── Дерево ──
-function Tree({ x, z, s, hollow }: { x: number; z: number; s: number; hollow: boolean }) {
-  const y = groundHeight(x, z);
-  const h = 13 * s;
-  return (
-    <group position={[x, y, z]}>
-      {/* ствол */}
-      <mesh position={[0, h / 2, 0]} castShadow receiveShadow>
-        <cylinderGeometry args={[0.75 * s, 1.15 * s, h, 10]} />
-        <meshStandardMaterial color="#5a4232" roughness={0.95} />
-      </mesh>
-      {/* кора-полосы */}
-      <mesh position={[0, h / 2, 0]} scale={[1.02, 1, 1.02]}>
-        <cylinderGeometry args={[0.76 * s, 1.16 * s, h, 10, 1, true]} />
-        <meshStandardMaterial color="#3e2d22" roughness={1} wireframe={false} transparent opacity={0.25} />
-      </mesh>
-      {/* корни */}
-      {[0, 1, 2, 3, 4, 5].map((i) => {
-        const a = (i / 6) * Math.PI * 2;
-        return (
-          <mesh
-            key={i}
-            position={[Math.cos(a) * 1.3 * s, 0.35, Math.sin(a) * 1.3 * s]}
-            rotation={[0.5, -a, 0.9]}
-            castShadow
-          >
-            <cylinderGeometry args={[0.18 * s, 0.32 * s, 2.4 * s, 7]} />
-            <meshStandardMaterial color="#4c382b" roughness={1} />
-          </mesh>
-        );
-      })}
-      {/* дупло / сквозной вход */}
-      {hollow && (
-        <group>
-          <mesh position={[0, 1.1, 1.02 * s]} rotation={[0, 0, 0]}>
-            <planeGeometry args={[1.5 * s, 2.1 * s]} />
-            <meshBasicMaterial color="#0b0806" />
-          </mesh>
-          <mesh position={[0, 1.1, 1.04 * s]}>
-            <torusGeometry args={[0.85 * s, 0.16 * s, 8, 18, Math.PI]} />
-            <meshStandardMaterial color="#3a2a20" roughness={1} />
-          </mesh>
-          <mesh position={[0, 1.0, -1.02 * s]} rotation={[0, Math.PI, 0]}>
-            <planeGeometry args={[1.4 * s, 1.9 * s]} />
-            <meshBasicMaterial color="#14100b" />
-          </mesh>
-          {/* тёплое свечение дупла без источника света (emissive-ободок) */}
-          <mesh position={[0, 1.1, 1.06 * s]}>
-            <torusGeometry args={[0.85 * s, 0.05 * s, 6, 18, Math.PI]} />
-            <meshBasicMaterial color="#ff9d5a" transparent opacity={0.55} />
-          </mesh>
-        </group>
-      )}
-      {/* крона */}
-      {[
-        { px: 0, py: h + 1.5 * s, pz: 0, r: 3.4 * s },
-        { px: 2.2 * s, py: h + 0.4 * s, pz: 1, r: 2.3 * s },
-        { px: -2 * s, py: h + 0.7 * s, pz: -1, r: 2.5 * s },
-        { px: 0.5 * s, py: h + 3 * s, pz: -0.5, r: 2 * s },
-      ].map((c, i) => (
-        <mesh key={i} position={[c.px, c.py, c.pz]} castShadow>
-          <sphereGeometry args={[c.r, 12, 10]} />
-          <meshStandardMaterial color={i % 2 ? "#3f7031" : "#4d8440"} roughness={0.9} />
-        </mesh>
-      ))}
-      {/* мох */}
-      <mesh position={[0.4 * s, 2.5, 0.8 * s]} scale={[1, 0.4, 1]}>
-        <sphereGeometry args={[0.9 * s, 8, 6]} />
-        <meshStandardMaterial color="#6fa050" roughness={1} />
-      </mesh>
-    </group>
   );
 }
 
@@ -693,47 +497,61 @@ function BurrowBlockage() {
         <sphereGeometry args={[0.55, 8, 6]} />
         <meshStandardMaterial color="#4d7a3a" roughness={1} flatShading />
       </mesh>
-      <mesh position={[0, 1.7, 0]}>
-        <sphereGeometry args={[0.17, 10, 8]} />
-        <meshStandardMaterial color="#ffcf4d" emissive="#ff9d2e" emissiveIntensity={1.6} />
-      </mesh>
-      <mesh position={[0, 1.7, 0]}>
-        <sphereGeometry args={[0.34, 10, 8]} />
-        <meshBasicMaterial color="#ffcf4d" transparent opacity={0.25} depthWrite={false} />
-      </mesh>
     </group>
   );
 }
 
 // ── Ручей ──
 function Stream() {
-  const ref = useRef<THREE.Mesh>(null);
-  useFrame((st) => {
-    if (ref.current) {
-      (ref.current.material as THREE.MeshStandardMaterial).opacity = 0.75 + Math.sin(st.clock.elapsedTime * 2) * 0.08;
+  const { geo, normals } = useMemo(() => {
+    const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+    const N = 160, W = 6;
+    for (let i = 0; i <= N; i++) {
+      const x = -40 + (i / N) * 80;
+      const zc = -20 - Math.sin(x * 0.08) * 3;
+      const level = groundHeight(x, zc) + 0.3;
+      for (let j = 0; j <= W; j++) {
+        const z = zc + (j / W - 0.5) * 3.6;
+        pos.push(x, level, z);
+        uv.push(x / 4, z / 4);
+        if (i < N && j < W) {
+          const a = i * (W + 1) + j, b = a + W + 1;
+          idx.push(a, a + 1, b, b, a + 1, b + 1);
+        }
+      }
     }
-  });
-  const pts: [number, number][] = [];
-  for (let x = -40; x <= 40; x += 2) {
-    const z = -20 - Math.sin(x * 0.08) * 3;
-    pts.push([x, z]);
-  }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    // карта нормалей ряби
+    const S = 128, data = new Uint8Array(S * S * 4);
+    for (let y = 0; y < S; y++)
+      for (let x = 0; x < S; x++) {
+        const a = (x / S) * Math.PI * 2, b = (y / S) * Math.PI * 2;
+        const nx = Math.cos(a * 3 + b) * 0.25 + Math.cos(a * 5 - b * 4) * 0.18;
+        const ny = Math.cos(b * 4 + a * 2) * 0.25 + Math.sin(b * 7 - a * 3) * 0.14;
+        const l = Math.hypot(nx, ny, 1);
+        data.set([((nx / l) * 0.5 + 0.5) * 255, ((ny / l) * 0.5 + 0.5) * 255, (1 / l) * 255, 255], (y * S + x) * 4);
+      }
+    const normals = new THREE.DataTexture(data, S, S);
+    normals.wrapS = normals.wrapT = THREE.RepeatWrapping;
+    normals.magFilter = THREE.LinearFilter;
+    normals.needsUpdate = true;
+    return { geo, normals };
+  }, []);
+  useFrame((_, dt) => { normals.offset.x += dt * 0.12; normals.offset.y += dt * 0.04; });
   return (
     <group>
-      {pts.map(([x, z], i) => {
-        const y = groundHeight(x, z) + 0.35;
-        return (
-          <mesh key={i} ref={i === 10 ? ref : undefined} position={[x, y, z]} rotation={[-Math.PI / 2, 0, 0]}>
-            <planeGeometry args={[2.4, 3.4]} />
-            <meshStandardMaterial color="#5fb2e8" transparent opacity={0.8} roughness={0.2} metalness={0.3} />
-          </mesh>
-        );
-      })}
+      <mesh geometry={geo} receiveShadow>
+        <meshPhysicalMaterial color="#4f9fc8" transparent opacity={0.82} roughness={0.08} metalness={0.2} clearcoat={1} normalMap={normals} />
+      </mesh>
       {/* кувшинки — платформа для прыжков */}
       {[[-18, -19.2], [-14, -20.5], [-10, -19.4], [-6, -20.8]].map(([x, z], i) => (
-        <mesh key={i} position={[x, groundHeight(x, z) + 0.45, z]} rotation={[-Math.PI / 2, 0, 0]}>
-          <circleGeometry args={[0.9, 14]} />
-          <meshStandardMaterial color="#3f8a4a" roughness={0.7} />
+        <mesh key={i} position={[x, groundHeight(x, -20 - Math.sin(x * 0.08) * 3) + 0.32, z]} rotation={[-Math.PI / 2, 0, i * 2]} receiveShadow>
+          <circleGeometry args={[0.9, 32, 0.3, Math.PI * 2 - 0.3]} />
+          <meshStandardMaterial color="#3f8a4a" roughness={0.6} side={THREE.DoubleSide} />
         </mesh>
       ))}
     </group>
@@ -767,14 +585,20 @@ function SeedMesh({ id, x, z, under }: { id: string; x: number; z: number; under
   const y = under ? burrowFloor(x, z) + 0.5 : groundHeight(x, z) + 0.45;
   return (
     <group ref={ref} position={[x, y, z]}>
-      <mesh castShadow>
-        <icosahedronGeometry args={[0.22, 0]} />
-        <meshStandardMaterial color="#ffcf4d" emissive="#ff9d2e" emissiveIntensity={1.4} roughness={0.3} />
-      </mesh>
-      <mesh position={[0, 0.02, 0]}>
-        <sphereGeometry args={[0.34, 12, 10]} />
-        <meshBasicMaterial color="#ffcf4d" transparent opacity={0.22} depthWrite={false} />
-      </mesh>
+      {[[0, 0.02, 0, 0.2], [0.13, -0.13, 0.05, 1.7], [-0.12, -0.14, -0.04, -1.2]].map(([px, py, pz, r], i) => (
+        <group key={i} position={[px, py, pz]} rotation={[0.35, r, 0.5 - i * 0.3]}>
+          <mesh castShadow scale={[0.1, 0.17, 0.065]}>
+            <sphereGeometry args={[1, 16, 12]} />
+            <meshStandardMaterial color="#f0b93a" emissive="#7a4a00" roughness={0.3} metalness={0.25} />
+          </mesh>
+          {[-0.035, 0.035].map((o) => (
+            <mesh key={o} position={[o, 0, 0.055]} scale={[0.012, 0.13, 0.012]}>
+              <sphereGeometry args={[1, 8, 8]} />
+              <meshStandardMaterial color="#5a3a14" roughness={0.6} />
+            </mesh>
+          ))}
+        </group>
+      ))}
     </group>
   );
 }
@@ -805,21 +629,37 @@ function GnawMesh({ id, x, z }: { id: string; x: number; z: number }) {
         <cylinderGeometry args={[0.32, 0.4, 3.2, 8]} />
         <meshStandardMaterial color="#6b4f36" roughness={1} />
       </mesh>
-      <mesh position={[0, 1.0, 0]}>
-        <sphereGeometry args={[0.2, 8, 6]} />
-        <meshBasicMaterial color="#ffcf4d" transparent opacity={0.0} depthWrite={false} />
-      </mesh>
-      {/* метка "грызи" */}
-      <mesh position={[0, 1.4, 0]}>
-        <sphereGeometry args={[0.16, 10, 8]} />
-        <meshStandardMaterial color="#ffcf4d" emissive="#ff9d2e" emissiveIntensity={1.2} />
-      </mesh>
+      {/* светлые следы зубов вместо метки */}
+      {[-0.28, -0.1, 0.08, 0.26].map((o, i) => (
+        <mesh key={i} position={[o, 0.5 + o * 0.22, 0.34]} rotation={[0, 0, 0.3 + (i % 2) * 0.5]} scale={[0.035, 0.14, 0.05]}>
+          <sphereGeometry args={[1, 8, 8]} />
+          <meshStandardMaterial color="#d8b47c" roughness={0.9} />
+        </mesh>
+      ))}
     </group>
   );
 }
 
 // ── Порталы (норы-входы) ──
 function Portals() {
+  const mound = useMemo(() => {
+    const g = new THREE.SphereGeometry(2.2, 72, 48);
+    const pos = g.attributes.position;
+    const col = new Float32Array(pos.count * 3);
+    const soil = new THREE.Color("#5f4a34"), light = new THREE.Color("#8a6e4c"), turf = new THREE.Color("#4d7434"), c = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      const n = earthNoise(x * 3.1, z * 3.3 + y * 2) * 0.09 + (Math.sin(x * 9 + y * 7) * Math.sin(z * 8 - y * 5)) * 0.035;
+      const k = 1 + n;
+      pos.setXYZ(i, x * k, y * k * 0.46, z * k);
+      c.copy(soil).lerp(light, THREE.MathUtils.clamp(0.5 + n * 5, 0, 1));
+      c.lerp(turf, THREE.MathUtils.smoothstep(y / 2.2 + n * 2.5 - (z > 0 ? z * 0.12 : 0), 0.55, 0.9));
+      c.toArray(col, i * 3);
+    }
+    g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    g.computeVertexNormals();
+    return g;
+  }, []);
   return (
     <group>
       {BURROW_PORTALS.map((p) => {
@@ -827,9 +667,8 @@ function Portals() {
         return (
           <group key={p.id} position={[p.top.x, y, p.top.z]}>
             {/* холмик */}
-            <mesh position={[0, 0.1, 0]} scale={[1, 0.45, 1]}>
-              <sphereGeometry args={[2.2, 14, 10]} />
-              <meshStandardMaterial color="#6b5a44" roughness={1} />
+            <mesh geometry={mound} position={[0, 0.05, 0]} castShadow receiveShadow>
+              <meshStandardMaterial vertexColors roughness={1} />
             </mesh>
             {/* дыра */}
             <mesh position={[0, 0.55, 0.9]} rotation={[-0.5, 0, 0]}>
@@ -840,13 +679,6 @@ function Portals() {
               <torusGeometry args={[0.85, 0.16, 8, 18]} />
               <meshStandardMaterial color="#7a5c3e" roughness={0.9} />
             </mesh>
-            {/* трава вокруг */}
-            {[0, 1, 2, 3].map((i) => (
-              <mesh key={i} position={[(Math.random() - 0.5) * 3.5, 0.7, (Math.random() - 0.5) * 3]} rotation={[0, Math.random() * 3, 0.15]}>
-                <coneGeometry args={[0.12, 1.4, 5]} />
-                <meshStandardMaterial color="#5d9440" roughness={0.9} />
-              </mesh>
-            ))}
           </group>
         );
       })}
@@ -859,25 +691,22 @@ function MountainAndCity() {
   const peakY = groundHeight(0, -92);
   return (
     <group>
-      {/* снежная шапка */}
-      <mesh position={[0, peakY + 0.4, -92]}>
-        <sphereGeometry args={[7, 16, 12]} />
-        <meshStandardMaterial color="#eef3f7" roughness={0.6} />
-      </mesh>
       {/* скалы пика */}
-      {[[-4, -88, 2.2], [4, -90, 1.8], [0, -96, 2.5], [-6, -94, 1.4]].map(([x, z, s], i) => (
+      {[[-6.5, -87, 2.2], [6.5, -90, 1.8], [7.5, -98, 2.5], [-7, -95, 1.4]].map(([x, z, s], i) => (
         <mesh key={i} position={[x, groundHeight(x, z) + 0.6, z]} rotation={[0.4, i, 0.2]} castShadow>
           <dodecahedronGeometry args={[s as number, 0]} />
           <meshStandardMaterial color="#7d8188" roughness={0.95} flatShading />
         </mesh>
       ))}
       {/* смотровая площадка */}
-      <mesh position={[0, peakY + 0.15, -92]} receiveShadow>
+      <mesh position={[0, peakY - 0.22, -92]} receiveShadow>
         <cylinderGeometry args={[3.4, 3.8, 0.5, 18]} />
-        <meshStandardMaterial color="#8a8d94" roughness={0.9} />
+        <meshStandardMaterial color="#a9adb6" roughness={0.9} />
       </mesh>
-      {/* столб-маяк цели */}
-      <ObjectiveBeacon />
+      {/* зарево Тёплого Города — видно из-за горы */}
+      <sprite position={[0, peakY + 3, -175]} scale={[120, 42, 1]} userData={{ noAO: true }}>
+        <spriteMaterial map={dotTexture()} color="#ff9c45" transparent opacity={0.4} depthWrite={false} fog={false} />
+      </sprite>
       {/* город за горой */}
       <group position={[0, 0, -165]}>
         <City />
@@ -903,6 +732,23 @@ function City() {
     }
     return arr;
   }, []);
+  // освещённые окна
+  const windows = useMemo(() => {
+    const cv = document.createElement("canvas");
+    cv.width = 64; cv.height = 128;
+    const c = cv.getContext("2d")!;
+    c.fillStyle = "#000"; c.fillRect(0, 0, 64, 128);
+    const rand = rng(8);
+    for (let y = 6; y < 122; y += 14)
+      for (let x = 6; x < 58; x += 14) {
+        if (rand() < 0.3) continue;
+        c.fillStyle = rand() < 0.5 ? "#ffd27a" : "#ff9f4a";
+        c.fillRect(x, y, 8, 9);
+      }
+    const t = new THREE.CanvasTexture(cv);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }, []);
   return (
     <group position={[0, baseY, 0]}>
       {/* земля города */}
@@ -911,60 +757,18 @@ function City() {
         <meshStandardMaterial color="#2c3242" roughness={1} />
       </mesh>
       {buildings.map((b, i) => (
-        <group key={i} position={[b.x, b.h / 2 - 1, b.z]}>
-          <mesh>
-            <boxGeometry args={[b.w, b.h, b.d]} />
-            <meshStandardMaterial color={b.c} roughness={0.8} emissive="#3a2c14" emissiveIntensity={0.35} />
-          </mesh>
-          {/* окна светятся сами (без источников света) */}
-          <mesh position={[0, 0, b.d / 2 + 0.02]}>
-            <planeGeometry args={[b.w * 0.8, b.h * 0.7]} />
-            <meshBasicMaterial color="#ffcf7a" transparent opacity={0.6} />
-          </mesh>
-          <mesh position={[0, 0, -b.d / 2 - 0.02]} rotation={[0, Math.PI, 0]}>
-            <planeGeometry args={[b.w * 0.8, b.h * 0.7]} />
-            <meshBasicMaterial color="#ffb86b" transparent opacity={0.35} />
-          </mesh>
-        </group>
+        <mesh key={i} position={[b.x, b.h / 2 - 1, b.z]}>
+          <boxGeometry args={[b.w, b.h, b.d]} />
+          <meshStandardMaterial color={b.c} roughness={0.8} emissive="#ffffff" emissiveMap={windows} emissiveIntensity={1.5} />
+        </mesh>
       ))}
       {/* два общих зарева вместо 42 источников */}
       <pointLight position={[-20, 10, 0]} intensity={120} distance={70} color="#ffbe6b" />
       <pointLight position={[20, 12, -5]} intensity={120} distance={70} color="#ffc98a" />
       {/* зарево */}
-      <mesh position={[0, 8, 0]}>
+      <mesh position={[0, 8, 0]} userData={{ noAO: true }}>
         <sphereGeometry args={[55, 16, 12]} />
         <meshBasicMaterial color="#ffb86b" transparent opacity={0.12} side={THREE.BackSide} depthWrite={false} />
-      </mesh>
-    </group>
-  );
-}
-
-function ObjectiveBeacon() {
-  const quest = useGame((s) => s.quest);
-  const obj = objectiveFor(quest);
-  const ref = useRef<THREE.Mesh>(null);
-  const grp = useRef<THREE.Group>(null);
-  useFrame((st) => {
-    if (ref.current) {
-      (ref.current.material as THREE.MeshBasicMaterial).opacity = 0.28 + Math.sin(st.clock.elapsedTime * 2.5) * 0.1;
-      ref.current.rotation.y += 0.01;
-    }
-    if (grp.current) {
-      const under = refs.player.underground;
-      const targetY = under ? UNDER_Y : groundHeight(obj.x, obj.z);
-      grp.current.position.y = THREE.MathUtils.lerp(grp.current.position.y, targetY, 0.1);
-    }
-  });
-  const y0 = groundHeight(obj.x, obj.z);
-  return (
-    <group ref={grp} position={[obj.x, y0, obj.z]}>
-      <mesh ref={ref} position={[0, 6, 0]}>
-        <cylinderGeometry args={[0.7, 1.1, 14, 12, 1, true]} />
-        <meshBasicMaterial color="#ffd166" transparent opacity={0.3} side={THREE.DoubleSide} depthWrite={false} />
-      </mesh>
-      <mesh position={[0, 0.6, 0]}>
-        <torusGeometry args={[1.1, 0.08, 8, 24]} />
-        <meshBasicMaterial color="#ffd166" />
       </mesh>
     </group>
   );
@@ -995,67 +799,148 @@ function Fireflies({ count }: { count: number }) {
       <bufferGeometry>
         <bufferAttribute attach="attributes-position" args={[pos, 3]} />
       </bufferGeometry>
-      <pointsMaterial size={0.35} color="#ffe08a" transparent opacity={0.8} sizeAttenuation depthWrite={false} blending={THREE.AdditiveBlending} />
+      <pointsMaterial size={0.22} map={dotTexture()} color="#ffe08a" transparent opacity={0.8} sizeAttenuation depthWrite={false} blending={THREE.AdditiveBlending} />
     </points>
+  );
+}
+
+// ── Свет: солнце с тенями следует за героем + мягкое окружение ──
+function Lighting({ graphics }: { graphics: string }) {
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  const sun = useRef<THREE.DirectionalLight>(null);
+  const hemi = useRef<THREE.HemisphereLight>(null);
+  const lantern = useRef<THREE.PointLight>(null);
+  const size = graphics === "ultra" ? 4096 : graphics === "high" ? 2048 : 1024;
+
+  useEffect(() => {
+    // небо-градиент → карта окружения (дешёвая имитация отражённого света)
+    const env = new THREE.Scene();
+    const geo = new THREE.SphereGeometry(10, 32, 16);
+    const col = new Float32Array(geo.attributes.position.count * 3);
+    const top = new THREE.Color("#8fbcff"), mid = new THREE.Color("#ffe6c4"), low = new THREE.Color("#3f5a2a"), c = new THREE.Color();
+    for (let i = 0; i < geo.attributes.position.count; i++) {
+      const y = geo.attributes.position.getY(i) / 10;
+      if (y > 0) c.copy(mid).lerp(top, Math.min(1, y * 2));
+      else c.copy(mid).lerp(low, Math.min(1, -y * 4));
+      c.toArray(col, i * 3);
+    }
+    geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide });
+    env.add(new THREE.Mesh(geo, mat));
+    const pmrem = new THREE.PMREMGenerator(gl);
+    const rt = pmrem.fromScene(env, 0.02);
+    scene.environment = rt.texture;
+    pmrem.dispose(); geo.dispose(); mat.dispose();
+    return () => { scene.environment = null; rt.dispose(); };
+  }, [gl, scene]);
+
+  useFrame(() => {
+    const l = sun.current;
+    if (!l) return;
+    const p = refs.player;
+    const menu = useGame.getState().phase === "menu";
+    const x = menu ? 0 : Math.round(p.x), z = menu ? 0 : Math.round(p.z);
+    const y = groundHeight(x, z);
+    l.position.set(x + 22, y + 32, z - 8);
+    l.target.position.set(x, y, z);
+    l.target.updateMatrixWorld();
+    const under = p.underground && !menu;
+    scene.environmentIntensity = under ? 0.3 : 0.42;
+    if (hemi.current) hemi.current.intensity = under ? 0.8 : 0.5;
+    // тёплый «свет грибов» рядом с героем, чтобы в норах всё читалось
+    if (lantern.current) {
+      lantern.current.intensity = under ? (useGame.getState().dialogue ? 9 : 5) : 0;
+      lantern.current.position.set(p.x + 0.8, p.y + 2.4, p.z + 0.6);
+    }
+  });
+
+  return (
+    <>
+      <hemisphereLight ref={hemi} args={["#bcd8ff", "#5a5232", 0.5]} />
+      <pointLight ref={lantern} intensity={0} distance={13} color="#ffcf94" />
+      <directionalLight
+        key={size}
+        ref={sun}
+        intensity={2.3}
+        color="#ffe7c2"
+        castShadow={graphics !== "low"}
+        shadow-mapSize={[size, size]}
+        shadow-camera-left={-28} shadow-camera-right={28}
+        shadow-camera-top={28} shadow-camera-bottom={-28}
+        shadow-camera-near={1} shadow-camera-far={90}
+        shadow-bias={-0.0003}
+        shadow-normalBias={0.025}
+      />
+      {/* контровой */}
+      <directionalLight position={[-30, 20, 40]} intensity={0.4} color="#9db8ff" />
+    </>
+  );
+}
+
+/** грибы выше крысы — масштаб! */
+function Mushrooms() {
+  const list = useMemo(() => {
+    const rand = rng(4242);
+    return Array.from({ length: 46 }, () => {
+      const x = (rand() - 0.5) * 90, z = 46 - rand() * 105;
+      return { x, z, s: 0.6 + rand() * 1.5, red: rand() > 0.5, tilt: (rand() - 0.5) * 0.3 };
+    }).filter((m) => Math.abs(m.x) > 2.5 && Math.hypot(m.x - PUDDLE.x, m.z - PUDDLE.z) > 5);
+  }, []);
+  return (
+    <group>
+      {list.map((m, i) => (
+        <group key={i} position={[m.x, groundHeight(m.x, m.z), m.z]} scale={m.s} rotation={[m.tilt, 0, m.tilt]}>
+          <mesh position={[0, 0.24, 0]} castShadow>
+            <cylinderGeometry args={[0.07, 0.11, 0.5, 14]} />
+            <meshStandardMaterial color="#e8ddc4" roughness={0.75} />
+          </mesh>
+          <mesh position={[0, 0.46, 0]} scale={[1, 0.72, 1]} castShadow>
+            <sphereGeometry args={[0.29, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
+            <meshPhysicalMaterial color={m.red ? "#c9342c" : "#dc9436"} roughness={0.35} clearcoat={0.6} />
+          </mesh>
+          <mesh position={[0, 0.461, 0]} rotation={[Math.PI / 2, 0, 0]}>
+            <circleGeometry args={[0.285, 24]} />
+            <meshStandardMaterial color="#d9c9a4" roughness={0.9} />
+          </mesh>
+          {m.red && [0, 1, 2, 3, 4].map((k) => (
+            <mesh key={k} position={[Math.cos(k * 1.26) * 0.17, 0.62 - (k % 2) * 0.02, Math.sin(k * 1.26) * 0.17]} scale={[1, 0.5, 1]}>
+              <sphereGeometry args={[0.04, 8, 6]} />
+              <meshStandardMaterial color="#fff4e0" roughness={0.7} />
+            </mesh>
+          ))}
+        </group>
+      ))}
+    </group>
   );
 }
 
 // ── Мир целиком ──
 export function World({ graphics }: { graphics: string }) {
-  const grassCount = graphics === "low" ? 1200 : graphics === "medium" ? 3500 : graphics === "high" ? 6500 : 10000;
   const fireCount = graphics === "low" ? 40 : graphics === "medium" ? 90 : 160;
-  const shadow = graphics !== "low";
   return (
     <group>
-      <Sky sunPosition={[60, 35, -80]} turbidity={6} rayleigh={1.2} />
+      <Sky sunPosition={[60, 35, -80]} turbidity={2.5} rayleigh={1.6} mieCoefficient={0.0015} mieDirectionalG={0.75} />
       <Stars radius={300} depth={60} count={graphics === "low" ? 800 : 2500} factor={4} fade speed={0.6} />
-      <fog attach="fog" args={["#a8c4d8", 45, 230]} />
-      <hemisphereLight args={["#bcd8ff", "#4a5a3a", 0.75]} />
-      <directionalLight
-        position={[40, 55, -20]}
-        intensity={1.9}
-        color="#fff2d8"
-        castShadow={shadow}
-        shadow-mapSize={[graphics === "ultra" ? 4096 : graphics === "high" ? 2048 : 1024, graphics === "ultra" ? 4096 : graphics === "high" ? 2048 : 1024]}
-        shadow-camera-left={-60} shadow-camera-right={60}
-        shadow-camera-top={60} shadow-camera-bottom={-60}
-        shadow-bias={-0.0004}
-      />
-      {/* контровой для DDGI-имитации */}
-      <directionalLight position={[-30, 20, 40]} intensity={0.35} color="#9db8ff" />
+      <fog attach="fog" args={["#9dbdd2", 45, 230]} />
+      <Lighting graphics={graphics} />
       {(graphics === "high" || graphics === "ultra") && (
         <pointLight position={[0, 12, -92]} intensity={60} distance={40} color="#ffd9a0" />
       )}
       <Terrain />
-      <GrassFixed count={grassCount} />
+      <Grass graphics={graphics} />
+      <Litter count={graphics === "low" ? 250 : graphics === "medium" ? 600 : 1300} />
       {TREES.map((t, i) => <Tree key={i} x={t.x} z={t.z} s={t.s} hollow={t.hollow} />)}
       {/* поваленные брёвна */}
       <FallenLogs />
       {ROCKS.map((r, i) => (
         <mesh key={i} position={[r.x, groundHeight(r.x, r.z) + 0.3 * r.s, r.z]} rotation={[0.3, i * 1.3, 0.2]} castShadow receiveShadow>
-          <dodecahedronGeometry args={[0.9 * r.s, 0]} />
+          <dodecahedronGeometry args={[0.9 * r.s, 1]} />
           <meshStandardMaterial color="#83868d" roughness={0.95} flatShading />
         </mesh>
       ))}
-      {/* грибы/цветы */}
-      {Array.from({ length: 40 }).map((_, i) => {
-        const x = (Math.random() - 0.5) * 100;
-        const z = 35 - Math.random() * 95;
-        const y = groundHeight(x, z);
-        const red = Math.random() > 0.5;
-        return (
-          <group key={i} position={[x, y, z]}>
-            <mesh position={[0, 0.15, 0]}>
-              <cylinderGeometry args={[0.05, 0.07, 0.3, 6]} />
-              <meshStandardMaterial color="#ddd2ba" roughness={0.8} />
-            </mesh>
-            <mesh position={[0, 0.34, 0]}>
-              <sphereGeometry args={[0.14, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2]} />
-              <meshStandardMaterial color={red ? "#d94f4f" : "#e8a94f"} roughness={0.6} />
-            </mesh>
-          </group>
-        );
-      })}
+      <Mushrooms />
+      <Puddle graphics={graphics} />
       <Portals />
       <Burrow />
       <Stream />
@@ -1096,6 +981,3 @@ function FallenLogs() {
     </group>
   );
 }
-
-// отдельный экспорт чтобы tree-shaking не ругался
-export { Grass };

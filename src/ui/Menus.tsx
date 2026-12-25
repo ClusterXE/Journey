@@ -2,6 +2,7 @@ import { Play, RotateCcw, Mountain, Heart, Sparkles, Cpu, Leaf, Wind } from "luc
 import { useGame, refs, type Graphics } from "../game/store";
 import { WORLD, groundHeight } from "../game/world";
 import { playQuest } from "../game/audio";
+import { stage } from "../game/cine";
 
 export function resetRun(full: boolean) {
   const st = useGame.getState();
@@ -17,6 +18,9 @@ export function resetRun(full: boolean) {
   refs.player.vx = 0; refs.player.vy = 0; refs.player.vz = 0;
   refs.player.underground = false;
   refs.player.sneaking = false;
+  refs.player.speed = 0; refs.player.sprinting = false; refs.player.grounded = true;
+  refs.talking = null;
+  stage.key = null;
   refs.player.biteT = 0; refs.player.biteCd = 0; refs.player.biteQueued = false;
   refs.player.gnawing = false;
   refs.player.iframes = 2.5;
@@ -33,10 +37,10 @@ export function resetRun(full: boolean) {
 }
 
 const GFX: { id: Graphics; name: string; desc: string; icon: React.ReactNode }[] = [
-  { id: "low", name: "Быстрый", desc: "1200 травинок • тени выкл • без шерсти", icon: <Wind className="h-4 w-4" /> },
-  { id: "medium", name: "Сбалансированный", desc: "3500 травинок • тени 1024 • базовая шерсть", icon: <Leaf className="h-4 w-4" /> },
-  { id: "high", name: "Красивый", desc: "6500 травинок • тени 2048 • лёгкая шерсть • AO", icon: <Sparkles className="h-4 w-4" /> },
-  { id: "ultra", name: "Ультра • DDGI + GTAO", desc: "10k травы • тени 4096 • шерсть-оболочки • топовая топология", icon: <Cpu className="h-4 w-4" /> },
+  { id: "low", name: "Быстрый", desc: "лёгкая трава • тени выкл • без шерсти", icon: <Wind className="h-4 w-4" /> },
+  { id: "medium", name: "Сбалансированный", desc: "сглаживание • тени 1024 • базовая шерсть", icon: <Leaf className="h-4 w-4" /> },
+  { id: "high", name: "Красивый", desc: "GTAO + bloom • тени 2048 • шерсть", icon: <Sparkles className="h-4 w-4" /> },
+  { id: "ultra", name: "Ультра", desc: "плотная трава и шерсть • тени 4096 • GTAO • детальные модели", icon: <Cpu className="h-4 w-4" /> },
 ];
 
 export function MainMenu() {
@@ -83,11 +87,11 @@ export function MainMenu() {
               </button>
             ))}
           </div>
-          <p className="mt-2 text-[11px] text-white/40">Ультра: кастомные модели с топовой топологией, шерсть-оболочки (fur shells), расширенные PBR-материалы, DDGI в связке с GTAO (симуляция глобального освещения + ambient occlusion).</p>
+          <p className="mt-2 text-[11px] text-white/40">Ультра: сглаженные модели со скелетом, многослойная шерсть, PBR-материалы, GTAO и мягкий отражённый свет от окружения (упрощённая замена DDGI).</p>
         </div>
 
         <button
-          onClick={() => { resetRun(true); set({ phase: "playing" }); playQuest(); }}
+          onClick={() => { resetRun(true); set({ phase: "intro" }); playQuest(); }}
           className="group mt-7 flex items-center gap-3 rounded-2xl bg-gradient-to-r from-amber-300 to-orange-400 px-10 py-4 text-xl font-black text-black shadow-[0_10px_40px_rgba(251,146,60,0.5)] transition-transform hover:scale-105"
         >
           <Play className="h-6 w-6 fill-black" /> Начать путь
@@ -147,7 +151,7 @@ export function VictoryScreen() {
         </div>
         <p className="mt-3 text-xs text-white/50 italic">Глава 2 «Тёплый Город» — скоро… Спускайся и расскажи всем!</p>
         <button
-          onClick={() => { resetRun(true); set({ phase: "playing" }); }}
+          onClick={() => { resetRun(true); set({ phase: "intro" }); }}
           className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-300 to-orange-400 px-6 py-3 font-black text-black hover:brightness-110"
         >
           <RotateCcw className="h-5 w-5" /> Пройти ещё раз
