@@ -2,11 +2,12 @@ import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { refs, useGame } from "./store";
-import { groundHeight, burrowFloor, NPC_SPOTS } from "./world";
+import { groundHeight, NPC_SPOTS } from "./world";
+import { caveFloor as burrowFloor } from "./cave";
 import { createRatRig, defaultInput, PALETTES, type Emote } from "./models/ratRig";
-import { createBeetle, createFrog, createSparrow, type Creature } from "./models/creatures";
+import { createBeetle, createFrog, createSparrow, createSquirrel, createHedgehog, createSnail, type Creature } from "./models/creatures";
 
-type NpcId = "elder" | "mila" | "frog" | "sparrow" | "beetle";
+type NpcId = "elder" | "mila" | "frog" | "sparrow" | "beetle" | "squirrel" | "hedgehog" | "snail";
 
 /** Что сейчас делает NPC в диалоге */
 function npcAct(id: NpcId): { emote: Emote; talking: boolean; inDlg: boolean } {
@@ -172,7 +173,7 @@ function MouseNpc({ id, scale, quests, crystal }: { id: "elder" | "mila"; scale:
 
 // ── Лягушка, воробей, жук ──
 function CreatureNpc({ id, make, quests, crystal, lift = 0, children }: {
-  id: "frog" | "sparrow" | "beetle";
+  id: "frog" | "sparrow" | "beetle" | "squirrel" | "hedgehog" | "snail";
   make: (graphics: string) => Creature;
   quests: number[];
   crystal: number;
@@ -205,11 +206,17 @@ function CreatureNpc({ id, make, quests, crystal, lift = 0, children }: {
 }
 
 export function NPCs() {
+  const flags = useGame((s) => s.flags);
+  // кристалл горит над теми, у кого есть дело
+  const side = (done?: boolean) => (done ? [] : [0, 1, 2, 3, 4, 5, 6]);
   return (
     <group>
       <MouseNpc id="elder" scale={1.04} quests={[0]} crystal={1.62} />
       <MouseNpc id="mila" scale={0.86} quests={[2]} crystal={1.4} />
       <CreatureNpc id="beetle" make={createBeetle} quests={[1]} crystal={1.0} />
+      <CreatureNpc id="squirrel" make={createSquirrel} quests={side(flags.squirrelDone)} crystal={1.55} />
+      <CreatureNpc id="hedgehog" make={createHedgehog} quests={side(flags.hedgehogDone)} crystal={1.15} />
+      <CreatureNpc id="snail" make={createSnail} quests={side(!!flags.metSnail)} crystal={1.3} />
       <CreatureNpc id="frog" make={createFrog} quests={[4]} crystal={1.45}>
         <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
           <circleGeometry args={[1.0, 40, 0.3, Math.PI * 2 - 0.3]} />

@@ -374,3 +374,212 @@ export function createOwl(graphics: string) {
     },
   };
 }
+
+// ── Белка ──
+export function createSquirrel(graphics: string): Creature {
+  const bones: BoneDef[] = [
+    { name: "body", pos: [0, 0.3, -0.05] },
+    { name: "head", parent: "body", pos: [0, 0.66, 0.08] },
+    { name: "armL", parent: "body", pos: [0.15, 0.48, 0.12] },
+    { name: "armR", parent: "body", pos: [-0.15, 0.48, 0.12] },
+    { name: "tail1", parent: "body", pos: [0, 0.18, -0.24] },
+    { name: "tail2", parent: "tail1", pos: [0, 0.5, -0.52] },
+    { name: "tail3", parent: "tail2", pos: [0, 0.88, -0.48] },
+  ];
+  const red = "#b5561f", dark = "#8c3f17", pale = "#f1dfc0";
+  const prims: Prim[] = [
+    { bone: "body", a: [0, 0.26, -0.06], b: [0, 0.5, 0.02], r: 0.23, r2: 0.16, color: red },
+    { bone: "head", a: [0, 0.75, 0.1], r: 0.17, color: red },
+    { bone: "head", a: [0, 0.71, 0.21], b: [0, 0.7, 0.3], r: 0.09, r2: 0.045, color: red },
+    { bone: "tail1", a: [0, 0.18, -0.24], b: [0, 0.5, -0.52], r: 0.09, r2: 0.19, color: dark, fur: 2.2 },
+    { bone: "tail2", a: [0, 0.5, -0.52], b: [0, 0.88, -0.48], r: 0.19, r2: 0.21, color: red, fur: 2.6 },
+    { bone: "tail3", a: [0, 0.88, -0.48], b: [0, 1.04, -0.24], r: 0.2, r2: 0.09, color: red, fur: 2.4 },
+  ];
+  for (const m of [-1, 1]) {
+    const arm = m > 0 ? "armL" : "armR";
+    prims.push(
+      { bone: "head", a: [m * 0.1, 0.86, 0.07], b: [m * 0.14, 1.03, 0.04], r: 0.055, r2: 0.012, color: dark, fur: 1.6 },
+      { bone: arm, a: [m * 0.15, 0.48, 0.1], b: [m * 0.09, 0.36, 0.25], r: 0.06, r2: 0.035, color: red },
+      { bone: "body", a: [m * 0.17, 0.2, -0.1], r: 0.13, color: red },
+      { bone: "body", a: [m * 0.18, 0.05, -0.08], b: [m * 0.19, 0.035, 0.2], r: 0.06, r2: 0.04, color: dark, fur: 0.4 },
+    );
+  }
+  const rig = buildSkeleton(bones);
+  const voxel = res(graphics, 0.022);
+  const geo = buildSkinGeometry(`squirrel-${voxel}`, {
+    bones, prims, voxel, blend: 0.055,
+    paints: [
+      { c: [0, 0.34, 0.18], r: [0.14, 0.25, 0.13], color: pale },
+      { c: [0, 0.67, 0.27], r: [0.1, 0.07, 0.09], color: pale, fur: 0.4 },
+    ],
+  });
+  addSkinned(rig, geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
+  const layers = furLayers(graphics);
+  if (layers) addFur(rig, geo, layers, 0.04);
+  const eyes: THREE.Object3D[] = [];
+  for (const m of [-1, 1]) {
+    eyes.push(attach(rig, "head", sphere, eyeMat(), [m * 0.105, 0.79, 0.23], [0.036, 0.042, 0.028]));
+    attach(rig, "head", sphere, glintMat, [m * 0.114, 0.806, 0.26], [0.008, 0.008, 0.005]);
+    attach(rig, m > 0 ? "armL" : "armR", sphere, std("#5a2c14"), [m * 0.085, 0.35, 0.27], [0.036, 0.028, 0.045]);
+  }
+  attach(rig, "head", sphere, std("#3a1c10", 0.3), [0, 0.715, 0.345], [0.028, 0.022, 0.022]);
+  attach(rig, "head", new THREE.BoxGeometry(1, 1, 1), std("#f4ead2", 0.3), [0, 0.655, 0.315], [0.035, 0.035, 0.012]);
+  let g = 0;
+  return {
+    group: rig.group,
+    update(dt, t, emote, talking) {
+      const B = rig.bones;
+      g = damp(g, emote === "idle" || emote === "nod" ? 0 : 1, 6, dt);
+      B.body.position.y = 0.3 + (emote === "excited" ? Math.abs(Math.sin(t * 8)) * 0.12 * g : Math.sin(t * 2.4) * 0.006);
+      B.head.rotation.set((talking ? Math.sin(t * 9) * 0.1 : 0) + (emote === "sad" ? 0.35 * g : 0), Math.sin(Math.floor(t * 1.3) * 7.3) * 0.3, emote === "think" ? 0.25 * g : 0);
+      const raise = emote === "explain" || emote === "excited" || emote === "wave" || emote === "point" ? g : 0;
+      B.armR.rotation.x = -raise * (1.1 + Math.sin(t * 6) * 0.3);
+      B.armL.rotation.x = -(emote === "excited" ? raise : raise * 0.35);
+      B.tail1.rotation.x = Math.sin(t * 1.7) * 0.07;
+      B.tail2.rotation.x = Math.sin(t * 1.7 - 0.8) * 0.1;
+      B.tail3.rotation.x = Math.sin(t * 3.4 - 1.6) * 0.18 + (talking ? Math.sin(t * 7) * 0.08 : 0);
+      eyes.forEach((e) => (e.scale.y = t % 3.3 < 0.11 ? 0.005 : 0.042));
+    },
+  };
+}
+
+// ── Ёж ──
+export function createHedgehog(graphics: string): Creature {
+  const bones: BoneDef[] = [
+    { name: "body", pos: [0, 0.28, -0.05] },
+    { name: "head", parent: "body", pos: [0, 0.3, 0.24] },
+  ];
+  const skin = "#c9a077", back = "#5a4330";
+  const prims: Prim[] = [
+    { bone: "body", a: [0, 0.3, -0.08], r: 0.32, r3: [0.34, 0.29, 0.42], color: back },
+    { bone: "head", a: [0, 0.29, 0.27], r: 0.17, color: skin },
+    { bone: "head", a: [0, 0.27, 0.34], b: [0, 0.25, 0.55], r: 0.11, r2: 0.035, color: skin },
+  ];
+  for (const m of [-1, 1])
+    for (const z of [0.18, -0.28]) prims.push({ bone: "body", a: [m * 0.2, 0.18, z], b: [m * 0.23, 0.04, z + 0.06], r: 0.08, r2: 0.045, color: "#8a664a" });
+  const rig = buildSkeleton(bones);
+  const voxel = res(graphics, 0.022);
+  const geo = buildSkinGeometry(`hedgehog-${voxel}`, { bones, prims, voxel, blend: 0.07, paints: [{ c: [0, 0.14, 0.14], r: [0.26, 0.17, 0.36], color: "#e0c6a0" }] });
+  addSkinned(rig, geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
+  // иглы — инстансы по спине
+  const count = graphics === "low" ? 320 : graphics === "medium" ? 650 : 1300;
+  const spine = new THREE.ConeGeometry(0.014, 0.17, 5);
+  spine.translate(0, 0.07, 0);
+  const quills = new THREE.InstancedMesh(spine, new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.6 }), count);
+  const d = new THREE.Object3D(), c = new THREE.Color(), up = new THREE.Vector3(0, 1, 0), n = new THREE.Vector3();
+  let placed = 0;
+  for (let i = 0; placed < count && i < count * 3; i++) {
+    const y = 1 - (2 * (i + 0.5)) / (count * 3), r = Math.sqrt(1 - y * y), a = i * 2.39996;
+    const x = Math.cos(a) * r, z = Math.sin(a) * r;
+    if (y < -0.2 || (z > 0.55 && y < 0.75)) continue;
+    d.position.set(x * 0.32, 0.3 + y * 0.27, -0.08 + z * 0.4).sub(rig.bind.body);
+    n.set(x / 0.34, y / 0.29, z / 0.42).normalize();
+    n.z -= 0.7; n.normalize();
+    d.quaternion.setFromUnitVectors(up, n);
+    d.scale.setScalar(0.75 + (Math.sin(i * 91.7) * 0.5 + 0.5) * 0.5);
+    d.updateMatrix();
+    quills.setMatrixAt(placed, d.matrix);
+    quills.setColorAt(placed, c.set(i % 5 === 0 ? "#d9c6a0" : i % 2 ? "#4a3526" : "#6e533a"));
+    placed++;
+  }
+  quills.count = placed;
+  quills.castShadow = true;
+  rig.bones.body.add(quills);
+  const eyes: THREE.Object3D[] = [];
+  for (const m of [-1, 1]) {
+    eyes.push(attach(rig, "head", sphere, eyeMat(), [m * 0.09, 0.355, 0.41], [0.028, 0.03, 0.022]));
+    attach(rig, "head", sphere, glintMat, [m * 0.096, 0.368, 0.432], [0.006, 0.006, 0.004]);
+    attach(rig, "head", sphere, std("#b98d68"), [m * 0.14, 0.43, 0.29], [0.05, 0.055, 0.02]);
+  }
+  attach(rig, "head", sphere, std("#1c120c", 0.2), [0, 0.262, 0.585], [0.045, 0.04, 0.038]);
+  let g = 0;
+  return {
+    group: rig.group,
+    update(dt, t, emote, talking) {
+      const B = rig.bones;
+      g = damp(g, emote === "idle" || emote === "nod" ? 0 : 1, 5, dt);
+      B.body.scale.set(1, 1 + Math.sin(t * 2.1) * 0.018, 1);
+      B.head.rotation.set((talking ? Math.sin(t * 7) * 0.09 : 0) + (emote === "sad" ? 0.3 * g : 0) - (emote === "lookFar" ? 0.35 * g : 0) + (emote === "nod" ? Math.max(0, Math.sin(t * 5)) * 0.2 : 0), Math.sin(t * 0.7) * 0.18, emote === "think" ? 0.2 * g : 0);
+      B.head.scale.setScalar(1 + Math.max(0, Math.sin(t * 11)) * 0.012);
+      B.body.position.y = 0.28 + (emote === "excited" ? Math.abs(Math.sin(t * 7)) * 0.08 * g : 0);
+      eyes.forEach((e) => (e.scale.y = t % 4.1 < 0.12 ? 0.004 : 0.03));
+    },
+  };
+}
+
+// ── Улитка ──
+export function createSnail(graphics: string): Creature {
+  const group = new THREE.Group();
+  const seg = graphics === "low" ? 80 : 220;
+  // раковина: логарифмическая спираль с рёбрами
+  const R = 20;
+  const pos: number[] = [], col: number[] = [], idx: number[] = [];
+  const a = new THREE.Color("#c98a44"), b = new THREE.Color("#7a4722"), c = new THREE.Color();
+  for (let i = 0; i <= seg; i++) {
+    const u = i / seg, th = u * Math.PI * 6;
+    const k = Math.exp((u - 1) * 2.3);
+    const cy = Math.cos(th) * 0.27 * k, cz = Math.sin(th) * 0.27 * k;
+    for (let j = 0; j <= R; j++) {
+      const ph = (j / R) * Math.PI * 2;
+      const tube = 0.19 * k * (1 + Math.sin(u * 220) * 0.035);
+      pos.push(Math.sin(ph) * tube * 0.85 + (1 - k) * 0.1, cy + Math.cos(ph) * Math.cos(th) * tube, cz + Math.cos(ph) * Math.sin(th) * tube);
+      c.copy(a).lerp(b, Math.abs(Math.sin(u * 60 + Math.sin(ph) * 2)) ** 3);
+      col.push(c.r, c.g, c.b);
+      if (i < seg && j < R) {
+        const v = i * (R + 1) + j, w = v + R + 1;
+        idx.push(v, w, v + 1, w, w + 1, v + 1);
+      }
+    }
+  }
+  const sg = new THREE.BufferGeometry();
+  sg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  sg.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  sg.setIndex(idx);
+  sg.computeVertexNormals();
+  const shell = new THREE.Mesh(sg, new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.3, clearcoat: 0.8, side: THREE.DoubleSide }));
+  shell.position.set(0, 0.42, -0.12);
+  shell.castShadow = true;
+  group.add(shell);
+  const skin = new THREE.MeshPhysicalMaterial({ color: "#b9b48a", roughness: 0.25, clearcoat: 1 });
+  const foot = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.65, 8, 20), skin);
+  foot.rotation.x = Math.PI / 2;
+  foot.scale.set(1.35, 1, 0.7);
+  foot.position.set(0, 0.08, 0.02);
+  foot.castShadow = true;
+  group.add(foot);
+  const neck = new THREE.Group();
+  neck.position.set(0, 0.12, 0.32);
+  group.add(neck);
+  const nm = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.28, 8, 20), skin);
+  nm.position.set(0, 0.17, 0.05);
+  nm.rotation.x = 0.35;
+  nm.castShadow = true;
+  neck.add(nm);
+  const stalks: THREE.Group[] = [];
+  for (const m of [-1, 1]) {
+    const st = new THREE.Group();
+    st.position.set(m * 0.05, 0.33, 0.12);
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.028, 0.3, 10), skin);
+    rod.position.y = 0.15;
+    const eye = new THREE.Mesh(sphere, std("#f4f0d8", 0.2));
+    eye.scale.setScalar(0.05); eye.position.y = 0.31;
+    const pupil = new THREE.Mesh(sphere, eyeMat());
+    pupil.scale.setScalar(0.026); pupil.position.set(0, 0.315, 0.036);
+    st.add(rod, eye, pupil);
+    neck.add(st);
+    stalks.push(st);
+  }
+  let g = 0;
+  return {
+    group,
+    update(dt, t, emote, talking) {
+      g = damp(g, emote === "idle" || emote === "nod" ? 0 : 1, 4, dt);
+      neck.rotation.x = (emote === "sad" ? 0.35 * g : 0) + (talking ? Math.sin(t * 5) * 0.07 : 0) + (emote === "excited" ? Math.sin(t * 6) * 0.15 * g : 0);
+      stalks.forEach((s, i) => {
+        const m = i ? 1 : -1;
+        s.rotation.set(Math.sin(t * 1.3 + i * 2) * 0.2 + 0.15, 0, -m * (0.3 + Math.sin(t * 0.9 + i) * 0.12 + (emote === "excited" ? 0.25 * g : 0)));
+      });
+      shell.rotation.x = Math.sin(t * 1.1) * 0.02;
+    },
+  };
+}

@@ -363,11 +363,10 @@ function createSnakeBody() {
 }
 
 // ── ЗМЕЯ ──
-export function Snake() {
+export function Snake({ id = "snake", home = PREDATOR_HOME.snake }: { id?: string; home?: { x: number; z: number } }) {
   const g = useRef<THREE.Group>(null);
-  const entry = usePredEntry("snake");
+  const entry = usePredEntry(id);
   const s = useRef({ alert: 0, chasing: false, yaw: 0, loseT: 0, phase: 0 });
-  const home = PREDATOR_HOME.snake;
   const body = useMemo(() => createSnakeBody(), []);
   useFrame((state) => body.update(state.clock.elapsedTime, s.current.chasing));
 
@@ -443,8 +442,11 @@ export function Predators() {
     <group>
       <Fox id="fox1" waypoints={PREDATOR_HOME.fox1} />
       <Fox id="fox2" waypoints={PREDATOR_HOME.fox2} color="#a85a28" />
+      <Fox id="fox3" waypoints={PREDATOR_HOME.fox3} color="#d07a35" />
+      <Fox id="fox4" waypoints={PREDATOR_HOME.fox4} color="#b4642c" />
       <Owl />
       <Snake />
+      <Snake id="snake2" home={PREDATOR_HOME.snake2} />
     </group>
   );
 }

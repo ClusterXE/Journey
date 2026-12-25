@@ -12,6 +12,8 @@ import { GameMenu } from "./ui/GameMenu";
 import { PostFX } from "./game/PostFX";
 import { MainMenu, DeathScreen, VictoryScreen } from "./ui/Menus";
 import { groundHeight } from "./game/world";
+import { SkyEnvironment } from "./game/gfx/env";
+import { DDGI } from "./game/gfx/DDGI";
 
 function MenuOrbit() {
   const phase = useGame((s) => s.phase);
@@ -31,7 +33,9 @@ function Scene() {
   const graphics = useGame((s) => s.graphics);
   return (
     <>
+      <SkyEnvironment />
       <World graphics={graphics} />
+      {graphics === "ultra" && <DDGI />}
       <Player furLevel={graphics} />
       <Predators />
       <NPCs />
@@ -46,7 +50,7 @@ export default function App() {
   const phase = useGame((s) => s.phase);
   const graphics = useGame((s) => s.graphics);
   const paused = useGame((s) => s.menu !== null);
-  const max = graphics === "low" ? 0.75 : graphics === "medium" ? 1 : graphics === "high" ? 1.35 : 2;
+  const max = graphics === "low" ? 0.75 : graphics === "medium" ? 1 : graphics === "high" ? 1.35 : 1.5;
   const dpr = Math.min(max, window.devicePixelRatio || 1);
 
   return (
@@ -56,7 +60,7 @@ export default function App() {
         shadows
         dpr={dpr}
         gl={{ antialias: graphics === "medium", powerPreference: "high-performance" }}
-        camera={{ fov: 58, near: 0.1, far: 600, position: [0, 4, 40] }}
+        camera={{ fov: 58, near: 0.1, far: 900, position: [0, 4, 40] }}
         onCreated={({ gl }) => {
           gl.toneMapping = THREE.ACESFilmicToneMapping;
           gl.toneMappingExposure = 1.05;

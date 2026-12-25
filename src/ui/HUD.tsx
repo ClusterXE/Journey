@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Heart, Footprints, EyeOff, ArrowBigUp, Cookie, Eye, TriangleAlert, Navigation, Volume2 } from "lucide-react";
 import { useGame, QUESTS, refs, objectiveFor } from "../game/store";
 import { MapView } from "./MiniMap";
+import { SideTasks, RaceTimer } from "./SidePanel";
+import { ITEMS, NPC_SPOTS } from "../game/world";
 import { voiceBlip } from "../game/audio";
 import { INTRO } from "../game/cine";
 
@@ -36,6 +38,22 @@ function Hearts() {
       })}
     </div>
   );
+}
+
+const ICONS: Record<string, string> = { acorn: "🌰", crystal: "💎", trinket: "🗝️" };
+/** до четырёх ближайших находок и собеседников в радиусе 30 м */
+function nearby(px: number, pz: number) {
+  const g = useGame.getState();
+  const under = g.playerY < -8;
+  const list = ITEMS.filter((i) => i.kind !== "berry" && i.under === under && !refs.collectedSeeds.has(i.id)).map((i) => ({ id: i.id, x: i.x, z: i.z, icon: ICONS[i.kind] }));
+  if (!under)
+    for (const [id, flag] of [["squirrel", "squirrelDone"], ["hedgehog", "hedgehogDone"], ["snail", "metSnail"]] as const)
+      if (!g.flags[flag]) list.push({ id, x: NPC_SPOTS[id].x, z: NPC_SPOTS[id].z, icon: "❗" });
+  return list
+    .map((m) => ({ ...m, d: Math.hypot(m.x - px, m.z - pz) }))
+    .filter((m) => m.d < 30)
+    .sort((a, b) => a.d - b.d)
+    .slice(0, 4);
 }
 
 function Compass() {
@@ -107,6 +125,12 @@ function Compass() {
             </div>
           );
         })()}
+        {/* занятия поблизости */}
+        {nearby(px, pz).map((m) => {
+          const d = wrap(Math.atan2(m.x - px, m.z - pz) - yaw);
+          if (Math.abs(d) > FOV / 2) return null;
+          return <span key={m.id} className="absolute bottom-0 -translate-x-1/2 text-[10px]" style={{ left: W / 2 + d * pxPerRad }}>{m.icon}</span>;
+        })}
         {/* центр */}
         <div className="absolute left-1/2 top-0 h-full w-0.5 -translate-x-1/2 bg-amber-300/90" />
       </div>
@@ -335,6 +359,7 @@ export function HUD() {
               <div className={`h-1.5 w-40 overflow-hidden rounded-full bg-black/50 transition-opacity duration-700 ${stamina >= 99 ? "opacity-0" : ""}`}>
                 <div className={`h-full ${stamina < 25 ? "animate-pulse bg-red-500" : "bg-lime-300"}`} style={{ width: `${stamina}%` }} />
               </div>
+              {!inDlg && <SideTasks />}
             </>
           )}
         </div>
@@ -347,6 +372,7 @@ export function HUD() {
         )}
       </div>
       {!inDlg && <QuestBanner key={quest} title={q.title} />}
+      {!inDlg && <RaceTimer />}
       {!inDlg && !hudMin && (
         <div className="rj absolute right-4 bottom-4 hidden flex-col items-center gap-2 text-white md:flex">
           <div className={`flex items-center gap-2 ${chased ? "animate-pulse text-red-400" : detection > 5 ? "text-amber-200" : "opacity-60"}`}>

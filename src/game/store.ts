@@ -44,6 +44,15 @@ interface GameState {
   quest: number;
   seeds: number;
   seedsTotal: number;
+  acorns: number;
+  crystals: number;
+  trinkets: number;
+  webs: number;
+  places: string[];
+  raceOn: boolean;
+  raceIdx: number;
+  raceTime: number;
+  raceBest: number | null;
   flags: Record<string, boolean>;
   toast: string | null;
   deaths: number;
@@ -92,6 +101,15 @@ export const useGame = create<GameState>((set, get) => ({
   quest: 0,
   seeds: 0,
   seedsTotal: 5,
+  acorns: 0,
+  crystals: 0,
+  trinkets: 0,
+  webs: 0,
+  places: [],
+  raceOn: false,
+  raceIdx: 0,
+  raceTime: 0,
+  raceBest: null,
   flags: {},
   toast: null,
   deaths: 0,
@@ -127,6 +145,11 @@ export const useGame = create<GameState>((set, get) => ({
       // done
       const flags = { ...get().flags };
       if (d.onDone) flags[d.onDone] = true;
+      // улитка: после разговора стартует забег
+      if (d.onDone === "raceStart") {
+        set({ raceOn: true, raceIdx: 0, raceTime: 0, toast: "Забег начался! Беги через светящиеся кольца" });
+        delete flags.raceStart;
+      }
       // quest progression mapping
       let quest = get().quest;
       if (d.onDone === "metElder" && quest === 0) quest = 1;
@@ -183,6 +206,8 @@ export const refs = {
   talking: null as null | "hero" | "npc",
   /** состояние катсцены-пролога */
   intro: { emote: "idle" as Emote, crouch: 0, index: 0, t: 0, next: false, skip: false },
+  /** время (refs.time), когда ягода снова созреет */
+  berryReady: {} as Record<string, number>,
 };
 
 export const QUESTS = [
@@ -205,4 +230,16 @@ export function objectiveFor(quest: number): { x: number; z: number; label: stri
     case 5: return { x: 3, z: -48.5, label: "Воробей" };
     default: return { x: 0, z: -92, label: "Пик горы" };
   }
+}
+
+/** побочные занятия для HUD, карты и компаса */
+export function sideTasks(s: { flags: Record<string, boolean>; acorns: number; crystals: number; trinkets: number; webs: number; places: string[]; raceBest: number | null }) {
+  return [
+    { id: "acorns", icon: "🌰", title: "Запасы Рыжки", value: s.acorns, total: 8, started: !!s.flags.metSquirrel, done: !!s.flags.squirrelDone, reward: "Крепкие лапы: бег тратит вдвое меньше сил" },
+    { id: "crystals", icon: "💎", title: "Свет гротов для Фрола", value: s.crystals, total: 5, started: !!s.flags.metHedgehog, done: !!s.flags.hedgehogDone, reward: "Острые зубы: грызёшь вдвое быстрее" },
+    { id: "webs", icon: "🦋", title: "Бабочки из паутины", value: s.webs, total: 4, started: s.webs > 0, done: s.webs >= 4, reward: "Крылатые друзья кружат рядом" },
+    { id: "trinkets", icon: "🗝️", title: "Людские диковинки", value: s.trinkets, total: 5, started: s.trinkets > 0, done: s.trinkets >= 5, reward: "Коллекция собрана" },
+    { id: "places", icon: "🧭", title: "Открытые места", value: s.places.length, total: 10, started: true, done: s.places.length >= 10, reward: "Ты знаешь весь лес" },
+    { id: "race", icon: "🏁", title: s.raceBest ? `Забег: рекорд ${s.raceBest.toFixed(1)} с` : "Забег улитки Тиши", value: s.raceBest ? 1 : 0, total: 1, started: !!s.flags.metSnail, done: !!s.raceBest, reward: "Рекорд леса" },
+  ];
 }

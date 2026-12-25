@@ -1,7 +1,8 @@
 // Режиссура: расстановка собеседников, камера диалога, сценарий пролога.
 import * as THREE from "three";
 import { refs, type DialogueState } from "./store";
-import { burrowFloor, groundHeight, isInBurrowArea, NPC_SPOTS, PUDDLE, ROCKS, TREES } from "./world";
+import { groundHeight, NPC_SPOTS, PUDDLE, ROCKS, TREES, LOGS, STUMP } from "./world";
+import { caveFloor as burrowFloor, caveWalkable, caveSdf } from "./cave";
 import type { Emote } from "./models/ratRig";
 
 /** dist — расстояние между собеседниками, head — высота морды собеседника */
@@ -11,6 +12,9 @@ const ACTORS: Record<string, { dist: number; head: number }> = {
   frog: { dist: 2.3, head: 0.65 },
   sparrow: { dist: 2.2, head: 1.43 },
   beetle: { dist: 1.8, head: 0.38 },
+  squirrel: { dist: 2.3, head: 0.98 },
+  hedgehog: { dist: 2.2, head: 0.55 },
+  snail: { dist: 2.0, head: 0.85 },
 };
 
 export const stage = {
@@ -23,10 +27,12 @@ export const stage = {
 };
 
 function blocked(x: number, z: number, under: boolean, pad: number) {
-  if (under) return !isInBurrowArea(x, z);
+  if (under) return !caveWalkable(x, z, 0.3);
   return (
     TREES.some((t) => Math.hypot(x - t.x, z - t.z) < 1.1 * t.s + pad) ||
-    ROCKS.some((r) => Math.hypot(x - r.x, z - r.z) < 0.9 * r.s + pad)
+    ROCKS.some((r) => Math.hypot(x - r.x, z - r.z) < 0.9 * r.s + pad) ||
+    LOGS.some((l) => Math.hypot(x - l.x, z - l.z) < l.len / 2) ||
+    Math.hypot(x - STUMP.x, z - STUMP.z) < STUMP.r + pad
   );
 }
 
@@ -114,7 +120,14 @@ export function dialogueCamera(camera: THREE.PerspectiveCamera, dlg: DialogueSta
 
   const floor = (p.underground ? burrowFloor(camPos.x, camPos.z) : groundHeight(camPos.x, camPos.z)) + 0.35;
   camPos.y = Math.max(camPos.y, floor);
-  if (p.underground) camPos.y = Math.min(camPos.y, -2.25);
+  if (p.underground) {
+    // камеру не выносим за стены грота
+    for (let i = 0; i < 10 && caveSdf(camPos.x, camPos.y, camPos.z) > -0.25; i++) {
+      camPos.x += (look.x - camPos.x) * 0.15;
+      camPos.z += (look.z - camPos.z) * 0.15;
+      camPos.y += (floor + 0.9 - camPos.y) * 0.15;
+    }
+  }
 
   if (first) { camera.getWorldDirection(stage.look).multiplyScalar(4).add(camera.position); }
   const k = 1 - Math.exp(-4.2 * dt);

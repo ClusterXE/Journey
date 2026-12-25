@@ -2,7 +2,9 @@ import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { refs, useGame, objectiveFor } from "./store";
-import { groundHeight, burrowFloor, isInBurrowArea, BURROW_PORTALS, TREES, ROCKS, GNAW_SPOTS, SEEDS, NPC_SPOTS, grassDensity } from "./world";
+import { groundHeight, BURROW_PORTALS, GNAW_SPOTS, SEEDS, ITEMS, NPC_SPOTS, PLACES, RACE_POINTS, RACE_LIMIT, POND, grassDensity, streamDistance } from "./world";
+import { caveFloor as burrowFloor, caveSdf, LAKE } from "./cave";
+import { collide, collideCave } from "./collision";
 import { DIALOGUES } from "./dialogues";
 import { playStep, playJump, playGnaw, playPickup, playQuest, playHurt } from "./audio";
 import { RatModel } from "./RatModel";
@@ -10,6 +12,7 @@ import { beginStage, dialogueCamera, setFov, stage } from "./cine";
 
 const camTarget = new THREE.Vector3();
 const camPos = new THREE.Vector3();
+const PICKUP: Record<string, string> = { acorn: "Жёлудь", crystal: "Кристалл грота", trinket: "Диковинка" };
 
 interface Interact { kind: string; id: string; x: number; y: number; z: number; label: string }
 
@@ -24,6 +27,7 @@ export function Player({ furLevel }: { furLevel: string }) {
   const lastDrink = useRef(-100);
   const regenT = useRef(0);
   const ePressed = useRef(false);
+  const camSnap = useRef(false);
 
   useEffect(() => {
     const mark = (e: KeyboardEvent, v: boolean) => {
@@ -183,8 +187,9 @@ export function Player({ furLevel }: { furLevel: string }) {
     let targetSpeed = 0;
     if (!inDialogue && (fwdIn !== 0 || sideIn !== 0)) {
       targetSpeed = p.sneaking ? 2.2 : wantSprint && stamina > 1 ? 7.4 : 4.6;
-      const streamD = Math.abs(p.z + 20 + Math.sin(p.x * 0.08) * 3);
-      if (streamD < 2.5 && !p.underground) targetSpeed *= 0.7;
+      if (!p.underground && streamDistance(p.x, p.z) < 2.5) targetSpeed *= 0.7;
+      if (!p.underground && Math.hypot(p.x - POND.x, p.z - POND.z) < POND.r) targetSpeed *= 0.6;
+      if (p.underground && Math.hypot(p.x - LAKE.x, p.z - LAKE.z) < LAKE.r) targetSpeed *= 0.7;
       if (p.z < -55 && !p.underground) targetSpeed *= 0.85;
     }
     const accel = p.grounded ? 14 : 5;
@@ -212,7 +217,7 @@ export function Player({ furLevel }: { furLevel: string }) {
     p.sprinting = wantSprint && p.speed > 4.5 && stamina > 0;
 
     let newStam = stamina;
-    if (p.sprinting && p.speed > 1) newStam = Math.max(0, stamina - dt * 16);
+    if (p.sprinting && p.speed > 1) newStam = Math.max(0, stamina - dt * (st.flags.squirrelDone ? 8 : 16));
     else newStam = Math.min(100, stamina + dt * (p.sneaking ? 14 : 10));
     if (newStam !== stamina) st.set({ stamina: newStam });
 
@@ -223,46 +228,14 @@ export function Player({ furLevel }: { furLevel: string }) {
     let nz = p.z + p.vz * dt;
     let ny = p.y + p.vy * dt;
 
+    let hidden = false;
     if (!p.underground && !inDialogue) {
-      for (const t of TREES) {
-        const dx = nx - t.x, dz = nz - t.z;
-        const d = Math.hypot(dx, dz);
-        const r = 1.0 * t.s + 0.35;
-        if (d < r && d > 0.001) { nx = t.x + (dx / d) * r; nz = t.z + (dz / d) * r; }
-      }
-      for (const r of ROCKS) {
-        const dx = nx - r.x, dz = nz - r.z;
-        const d = Math.hypot(dx, dz);
-        const rad = 0.9 * r.s + 0.3;
-        if (d < rad && d > 0.001 && !(Math.abs(nx) < 3 && nz < -80)) {
-          nx = r.x + (dx / d) * rad; nz = r.z + (dz / d) * rad;
-        }
-      }
-      nx = THREE.MathUtils.clamp(nx, -110, 110);
-      nz = THREE.MathUtils.clamp(nz, -108, 60);
-    } else if (p.underground) {
-      if (!isInBurrowArea(nx, nz)) {
-        if (isInBurrowArea(nx, p.z)) nz = p.z;
-        else if (isInBurrowArea(p.x, nz)) nx = p.x;
-        else { nx = p.x; nz = p.z; }
-        p.vx *= 0.2; p.vz *= 0.2;
-      }
-      // земляная перемычка с завалом: пока не прогрызено — не пройти (щель у x 4.5..7.5)
-      if (!refs.gnawed.has("blockage")) {
-        const crossed = (p.z - 26) * (nz - 26) < 0;
-        const inGap = nx > 0.5 && nx < 11.5;
-        if (crossed && inGap) {
-          nz = p.z; p.vz *= 0.1;
-        }
-        // сама пробка как круглый коллайдер
-        const bdx = nx - 6, bdz = nz - 26;
-        if (Math.hypot(bdx, bdz) < 1.7) {
-          const l = Math.hypot(bdx, bdz) || 1;
-          nx = 6 + (bdx / l) * 1.7; nz = 26 + (bdz / l) * 1.7;
-        }
-      }
-      nx = THREE.MathUtils.clamp(nx, -14, 24);
-      nz = THREE.MathUtils.clamp(nz, -4, 42);
+      const c = collide(p, nx, ny, nz);
+      nx = c.x; nz = c.z; hidden = c.hidden;
+    } else if (p.underground && !inDialogue) {
+      const c = collideCave(p, nx, nz, !refs.gnawed.has("blockage"));
+      if (c.x !== nx || c.z !== nz) { p.vx *= 0.6; p.vz *= 0.6; }
+      nx = c.x; nz = c.z;
     }
 
     const floorY = p.underground ? burrowFloor(nx, nz) : groundHeight(nx, nz);
@@ -270,7 +243,8 @@ export function Player({ furLevel }: { furLevel: string }) {
     else p.grounded = ny - floorY < 0.05;
 
     p.x = nx; p.z = nz; p.y = ny;
-    p.inGrass = !p.underground ? grassDensity(p.x, p.z) : 0;
+    // в дупле и бревне крысёнка не видно — как в густой траве
+    p.inGrass = !p.underground ? (hidden ? 1 : grassDensity(p.x, p.z)) : 0;
 
     if (p.grounded && p.speed > 1 && !inDialogue) {
       stepT.current -= dt * (p.sprinting ? 1.8 : 1);
@@ -288,6 +262,12 @@ export function Player({ furLevel }: { furLevel: string }) {
       consider("npc", "mila", NPC_SPOTS.mila.x, 0, NPC_SPOTS.mila.z, "Поговорить с Милой", 5.5);
       consider("npc", "frog", NPC_SPOTS.frog.x, 0, NPC_SPOTS.frog.z, "Поговорить с Ква", 5.8);
       consider("npc", "sparrow", NPC_SPOTS.sparrow.x, 0, NPC_SPOTS.sparrow.z, "Поговорить с Чиком", 5.8);
+      consider("npc", "squirrel", NPC_SPOTS.squirrel.x, 0, NPC_SPOTS.squirrel.z, "Поговорить с Рыжкой", 5);
+      consider("npc", "hedgehog", NPC_SPOTS.hedgehog.x, 0, NPC_SPOTS.hedgehog.z, "Поговорить с Фролом", 5);
+      if (!st.raceOn) consider("npc", "snail", NPC_SPOTS.snail.x, 0, NPC_SPOTS.snail.z, "Поговорить с Тишей", 5);
+      for (const b of ITEMS) {
+        if (b.kind === "berry" && (refs.berryReady[b.id] ?? 0) <= refs.time) consider("berry", b.id, b.x, 0, b.z, "Съесть ежевику", 2.2);
+      }
     } else {
       consider("npc", "beetle", NPC_SPOTS.beetle.x, 0, NPC_SPOTS.beetle.z, "Поговорить с Жуком", 5.5);
     }
@@ -308,7 +288,7 @@ export function Player({ furLevel }: { furLevel: string }) {
       else consider("portalUp", portal.id, portal.bottom.x, 0, portal.bottom.z, `Выбраться: ${portal.name}`, 3.4);
     }
     // лужица в гроте — попить воды (стамина + капля здоровья)
-    if (p.underground) consider("drink", "puddle", -3, 0, 18, "Попить воды из лужицы", 3.0);
+    if (p.underground) consider("drink", "puddle", LAKE.x, 0, LAKE.z, "Попить из подземного озера", LAKE.r + 1);
     const peakD = Math.hypot(p.x - 0, p.z + 92);
     if (!p.underground && peakD < 6 && st.quest >= 5) consider("peak", "peak", 0, 0, -92, "Осмотреться", 5);
     const cur: Interact | null = holder.best;
@@ -318,7 +298,11 @@ export function Player({ furLevel }: { furLevel: string }) {
       ePressed.current = false;
       if (!inDialogue && cur) {
         if (cur.kind === "npc") {
-          const dlg = (DIALOGUES as any)[cur.id];
+          let key = cur.id;
+          if (key === "squirrel") key = st.flags.squirrelDone ? "squirrelAfter" : st.flags.metSquirrel && st.acorns >= 8 ? "squirrelReward" : "squirrel";
+          if (key === "hedgehog") key = st.flags.hedgehogDone ? "hedgehogAfter" : st.flags.metHedgehog && st.crystals >= 5 ? "hedgehogReward" : "hedgehog";
+          if (key === "snail") st.addFlag("metSnail");
+          const dlg = (DIALOGUES as any)[key];
           if (dlg) {
             if (cur.id === "mila" && st.quest < 2) st.set({ toast: "Сначала прогрызи завал в норе — иначе Мила не поверит" });
             else st.startDialogue({ ...dlg, index: 0 });
@@ -332,15 +316,21 @@ export function Player({ furLevel }: { furLevel: string }) {
           const portal = BURROW_PORTALS.find((q) => q.id === cur.id)!;
           p.underground = true; p.x = portal.bottom.x; p.z = portal.bottom.z;
           p.y = burrowFloor(p.x, p.z) + 0.5; p.vy = 0;
-          st.set({ toast: "Ты спустился в нору — пахнет корнями и грибами" });
+          camSnap.current = true;
+          st.set({ toast: "Ты спустился в гроты — пахнет корнями и грибами" });
         } else if (cur.kind === "portalUp") {
           const portal = BURROW_PORTALS.find((q) => q.id === cur.id)!;
           p.underground = false; p.x = portal.top.x + 1.5; p.z = portal.top.z + 1.5;
           p.y = groundHeight(p.x, p.z) + 0.5; p.vy = 0;
+          camSnap.current = true;
           st.set({ toast: "Ты выбрался на поверхность. Пригнись — лес следит!" });
         } else if (cur.kind === "peak") {
           const dlg = (DIALOGUES as any)["peak"];
           st.startDialogue({ ...dlg, index: 0 });
+        } else if (cur.kind === "berry") {
+          refs.berryReady[cur.id] = refs.time + 45;
+          playPickup();
+          st.set({ hearts: Math.min(12, st.hearts + 1), stamina: Math.min(100, st.stamina + 35), toast: "Сочная ежевика! +здоровье и силы" });
         } else if (cur.kind === "drink") {
           const since = refs.time - lastDrink.current;
           if (since < 20) {
@@ -365,7 +355,13 @@ export function Player({ furLevel }: { furLevel: string }) {
       refs.gnaw.progress = 0; refs.gnaw.active = false; refs.gnaw.id = null;
       p.gnawing = false; p.biteT = 0;
       playQuest();
-      if (id === "blockage") {
+      if (id.startsWith("web")) {
+        const webs = useGame.getState().webs + 1;
+        st.set({
+          webs, hearts: Math.min(12, st.hearts + 1), gnawProgress: 0, gnawTarget: null, gnawing: false,
+          toast: webs >= 4 ? "Все бабочки свободны! Они запомнят тебя" : `Бабочка свободна! ${webs}/4`,
+        });
+      } else if (id === "blockage") {
         st.set({
           flags: { ...st.flags, blockageDone: true },
           quest: 2,
@@ -422,7 +418,7 @@ export function Player({ furLevel }: { furLevel: string }) {
         }
         if (near) {
           refs.gnaw.active = true; refs.gnaw.id = near.id;
-          refs.gnaw.progress += 0.24;
+          refs.gnaw.progress += st.flags.hedgehogDone ? 0.45 : 0.24;
           refs.gnaw.shake = 1;
           p.gnawing = true;
           if (refs.gnaw.progress >= 1) completeGnaw(near.id);
@@ -435,7 +431,7 @@ export function Player({ furLevel }: { furLevel: string }) {
       p.gnawing = true;
       p.biteT = Math.max(p.biteT, 0.18);
       refs.gnaw.active = true; refs.gnaw.id = gnawSpot.id;
-      refs.gnaw.progress += dt / 2.6;
+      refs.gnaw.progress += dt / (st.flags.hedgehogDone ? 1.3 : 2.6);
       refs.gnaw.shake = Math.max(refs.gnaw.shake, 0.4);
       gnawSndT.current -= dt;
       if (gnawSndT.current <= 0) { gnawSndT.current = 0.26; playGnaw(); refs.scare = { x: p.x, z: p.z, t: refs.time }; }
@@ -446,6 +442,36 @@ export function Player({ furLevel }: { furLevel: string }) {
       if (st.gnawing && !wantGnawHeld) st.set({ gnawing: false, gnawProgress: refs.gnaw.progress, gnawTarget: gnawSpot ? gnawSpot.id : null });
     }
     if (refs.gnaw.shake > 0) refs.gnaw.shake = Math.max(0, refs.gnaw.shake - dt * 3);
+
+    // находки подбираются на бегу
+    for (const it of ITEMS) {
+      if (it.kind === "berry" || it.under !== p.underground || refs.collectedSeeds.has(it.id) || inDialogue) continue;
+      if (Math.hypot(p.x - it.x, p.z - it.z) > 1.1 || p.y - (it.under ? burrowFloor(it.x, it.z) : groundHeight(it.x, it.z)) > 1.6) continue;
+      refs.collectedSeeds.add(it.id);
+      playPickup();
+      const g = useGame.getState();
+      const n = (it.kind === "acorn" ? g.acorns : it.kind === "crystal" ? g.crystals : g.trinkets) + 1;
+      const total = it.kind === "acorn" ? 8 : 5;
+      st.set({
+        [it.kind === "acorn" ? "acorns" : it.kind === "crystal" ? "crystals" : "trinkets"]: n,
+        toast: `${it.name ?? PICKUP[it.kind]} — ${Math.min(n, total)}/${total}`,
+      });
+    }
+    // забег по кольцам
+    if (st.raceOn && !inDialogue) {
+      const g = useGame.getState();
+      const t = g.raceTime + dt;
+      const [rx, rz] = RACE_POINTS[g.raceIdx];
+      if (!p.underground && Math.hypot(p.x - rx, p.z - rz) < 1.7) {
+        playPickup();
+        if (g.raceIdx === RACE_POINTS.length - 1) {
+          playQuest();
+          const best = g.raceBest === null ? t : Math.min(g.raceBest, t);
+          st.set({ raceOn: false, raceBest: best, raceTime: t, toast: `Финиш за ${t.toFixed(1)} с! Рекорд: ${best.toFixed(1)} с` });
+        } else st.set({ raceIdx: g.raceIdx + 1, raceTime: t });
+      } else if (t > RACE_LIMIT) st.set({ raceOn: false, toast: "Время вышло! Вернись к Тише и попробуй снова" });
+      else st.set({ raceTime: t });
+    }
 
     if (p.iframes > 0) p.iframes -= dt;
     for (const pr of refs.predators) {
@@ -488,7 +514,9 @@ export function Player({ furLevel }: { furLevel: string }) {
       setFov(cam, p.sprinting ? 66 : 58, dt);
       const yaw = refs.cam.yaw;
       const pitch = refs.cam.pitch;
-      const dist = p.sneaking ? refs.cam.dist * 0.82 : refs.cam.dist * 0.92;
+      let dist = p.sneaking ? refs.cam.dist * 0.82 : refs.cam.dist * 0.92;
+      if (p.underground) dist = Math.min(dist, 4.4);
+      if (hidden) dist = Math.min(dist, 2.6);
       const cy = p.y + (p.sneaking ? 0.95 : p.sprinting ? 1.05 : 1.3);
       camTarget.set(p.x, cy, p.z);
       const cx = p.x - Math.sin(yaw) * Math.cos(pitch) * dist;
@@ -496,9 +524,19 @@ export function Player({ furLevel }: { furLevel: string }) {
       let cyy = cy - Math.sin(pitch) * dist;
       const camGround = p.underground ? burrowFloor(cx, cz) + 0.4 : groundHeight(cx, cz) + 0.4;
       cyy = Math.max(cyy, camGround);
-      cyy = Math.min(cyy, p.underground ? -2.25 : 100);
       camPos.set(cx, cyy, cz);
-      camera.position.lerp(camPos, 1 - Math.exp(-13 * dt));
+      if (p.underground) {
+        // камера не проходит сквозь своды: идём от героя, пока вокруг воздух
+        let ok = 0.15;
+        for (let i = 2; i <= 16; i++) {
+          const u = i / 16;
+          if (caveSdf(p.x + (cx - p.x) * u, cy + (cyy - cy) * u, p.z + (cz - p.z) * u) > -0.22) break;
+          ok = u;
+        }
+        camPos.set(p.x + (cx - p.x) * ok, cy + (cyy - cy) * ok, p.z + (cz - p.z) * ok);
+      }
+      if (camSnap.current) { camera.position.copy(camPos); camSnap.current = false; }
+      else camera.position.lerp(camPos, 1 - Math.exp(-13 * dt));
       // тряска от укуса
       if (refs.cam.shake > 0.01) {
         refs.cam.shake = Math.max(0, refs.cam.shake - dt * 2.2);
@@ -513,7 +551,7 @@ export function Player({ furLevel }: { furLevel: string }) {
       syncT.current = 0.12;
       // дома стены лечат: в домашней норе здоровье потихоньку растёт
       if (p.underground && st.hearts > 0 && st.hearts < 12) {
-        const hd = Math.hypot(p.x + 2, p.z - 31);
+        const hd = Math.hypot(p.x + 2, p.z - 32);
         if (hd < 6) {
           regenT.current += 0.12;
           if (regenT.current > 6) {
@@ -522,6 +560,12 @@ export function Player({ furLevel }: { furLevel: string }) {
           }
         } else regenT.current = 0;
       } else regenT.current = 0;
+      for (const pl of PLACES) {
+        const g = useGame.getState();
+        if (g.places.includes(pl.id) || Math.hypot(p.x - pl.x, p.z - pl.z) > pl.r) continue;
+        if (p.underground !== false && pl.id !== "home") continue;
+        st.set({ places: [...g.places, pl.id], toast: `Открыто место: ${pl.name} (${g.places.length + 1}/${PLACES.length})` });
+      }
       const obj = objectiveFor(st.quest);
       refs.objective = obj;
       let closest: { angle: number; dist: number } | null = null;

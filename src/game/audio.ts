@@ -32,6 +32,9 @@ export function voiceBlip(who: string, lineIndex: number, length = 0) {
     who === "mila" ? 520 :
     who === "frog" ? 110 :
     who === "beetle" ? 300 :
+    who === "squirrel" ? 620 :
+    who === "hedgehog" ? 190 :
+    who === "snail" ? 230 :
     who === "sparrow" ? 700 :
     who === "hero" ? 420 : 400;
   const n = Math.max(3 + ((lineIndex * 7 + base) % 4), Math.min(24, Math.round(length / 5)));
@@ -40,7 +43,7 @@ export function voiceBlip(who: string, lineIndex: number, length = 0) {
     const g = c.createGain();
     const t = t0 + i * 0.09 + Math.random() * 0.02;
     const f = base * (0.85 + Math.random() * 0.5) + (i % 2) * 40;
-    o.type = who === "frog" ? "sawtooth" : who === "sparrow" ? "sine" : "square";
+    o.type = who === "frog" || who === "hedgehog" ? "sawtooth" : who === "sparrow" || who === "snail" ? "sine" : "square";
     o.frequency.setValueAtTime(f, t);
     o.frequency.exponentialRampToValueAtTime(Math.max(40, f * (0.7 + Math.random() * 0.6)), t + 0.08);
     g.gain.setValueAtTime(0.0001, t);

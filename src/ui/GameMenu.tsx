@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useGame, QUESTS, objectiveFor, } from "../game/store";
+import { useGame, QUESTS, objectiveFor, sideTasks } from "../game/store";
 import { Options, Hints } from "./Options";
 import { RatPreview } from "./RatPreview";
 import { MapView } from "./MiniMap";
@@ -9,6 +9,7 @@ const TABS = ["Припасы", "Задания", "Карта", "Настрой�
 export function GameMenu() {
   const tab = useGame((s) => s.menu);
   const { set, seeds, seedsTotal, quest, hearts, stamina, flags, dialogue } = useGame();
+  const { acorns, crystals, trinkets, webs, places, raceBest } = useGame();
   const [cat, setCat] = useState(0);
   const [sel, setSel] = useState(0);
   useEffect(() => {
@@ -32,7 +33,11 @@ export function GameMenu() {
   if (tab === null) return null;
 
   const CATS = [
-    { icon: "🌰", name: "Припасы", items: [{ i: "🌰", n: "Семечки", c: seeds, d: "Золотистые семечки лесных трав. Старики говорят, в Тёплом Городе они лежат горами." }] },
+    { icon: "🌰", name: "Припасы", items: [{ i: "🌰", n: "Семечки", c: seeds, d: "Золотистые семечки лесных трав. Старики говорят, в Тёплом Городе они лежат горами." },
+      { i: "🌰", n: "Жёлуди", c: acorns, d: "Заначки Рыжки из Берёзовой рощи." },
+      { i: "💎", n: "Кристаллы", c: crystals, d: "Светящиеся осколки из гротов. Ёж Фрол мечтает о них." },
+      { i: "🗝️", n: "Диковинки", c: trinkets, d: "Вещи людей: пуговицы, ключики, колечки." },
+    ] },
     { icon: "🐾", name: "Умения", items: [
       { i: "🦷", n: "Резцы", d: "Держи F, чтобы прогрызать завалы и ветки." },
       { i: "🐾", n: "Быстрые лапы", d: "Shift — бег на четырёх лапах. Тратит силы." },
@@ -44,6 +49,9 @@ export function GameMenu() {
       flags.metMila && { i: "🐁", n: "Мила", d: "Полевая мышь у полого ствола." },
       flags.metFrog && { i: "🐸", n: "Ква", d: "Лягушка у ручья. Знает брод." },
       flags.metSparrow && { i: "🐦", n: "Воробей", d: "Показывает тропу к пику." },
+      flags.metSquirrel && { i: "🐿️", n: "Рыжка", d: "Белка из Берёзовой рощи." },
+      flags.metHedgehog && { i: "🦔", n: "Фрол", d: "Старый ёж с Ежевичной поляны." },
+      flags.metSnail && { i: "🐌", n: "Тиша", d: "Чемпион пруда по скорости." },
     ].filter(Boolean) as { i: string; n: string; d: string; c?: number }[] },
   ];
   const items: { i: string; n: string; d: string; c?: number }[] = CATS[cat].items;
@@ -99,6 +107,13 @@ export function GameMenu() {
           <>
             <div className="flex flex-1 flex-col gap-2 overflow-y-auto p-1">
               {log.map((x, i) => <button key={x.title} onClick={() => setSel(i)} className={`rj-slot shrink-0 px-4 py-3 text-left italic ${sel === i ? "rj-pick" : ""}`}>{i < quest ? "✓" : "❖"}　{x.title}</button>)}
+              <div className="mt-3 border-t border-white/20 pt-2 text-lg">Побочные занятия</div>
+              {sideTasks({ flags, acorns, crystals, trinkets, webs, places, raceBest }).map((t) => (
+                <div key={t.id} className={`rj-slot shrink-0 px-4 py-2 italic ${t.started ? "" : "opacity-45"}`}>
+                  <div>{t.done ? "✓" : t.icon}　{t.title}{t.total > 1 ? ` — ${Math.min(t.value, t.total)}/${t.total}` : ""}</div>
+                  <div className="text-xs opacity-70">{t.reward}</div>
+                </div>
+              ))}
             </div>
             <aside className="rj-slot flex-1 p-6"><h2 className="mb-3 border-b border-white/20 text-2xl">{q.title}</h2><p>{q.desc}</p></aside>
           </>

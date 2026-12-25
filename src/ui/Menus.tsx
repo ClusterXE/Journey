@@ -12,7 +12,8 @@ export function resetRun(full: boolean) {
     refs.collectedSeeds.clear();
     refs.gnawed.clear();
     refs.gnaw.progress = 0;
-    st.set({ quest: 0, seeds: 0, flags: {}, deaths: 0, timePlayed: 0 });
+    st.set({ quest: 0, seeds: 0, flags: {}, deaths: 0, timePlayed: 0, acorns: 0, crystals: 0, trinkets: 0, webs: 0, places: [], raceOn: false, raceIdx: 0, raceTime: 0, raceBest: null });
+    refs.berryReady = {};
   }
   refs.player.x = WORLD.spawn.x;
   refs.player.z = WORLD.spawn.z;

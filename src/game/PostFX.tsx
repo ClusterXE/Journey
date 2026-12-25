@@ -1,4 +1,4 @@
-// Постобработка: GTAO → bloom → тонмаппинг → цветокоррекция с виньеткой.
+// Постобработка: GTAO (с временным накоплением) → bloom → тонмаппинг → цветокоррекция с виньеткой.
 import { useEffect, useMemo } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
@@ -26,87 +26,152 @@ const GradeShader = {
     }`,
 };
 
-// ── Рендер сцены + GTAO (horizon-based) по буферу глубины ──
+// ── Рендер сцены + GTAO (Ground Truth Ambient Occlusion, Jimenez et al. 2016) ──
 const quadVert = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
-const aoFrag = (dirs: number, steps: number) => `
-  uniform sampler2D tDepth; uniform mat4 uProj, uInvProj; uniform vec2 uTexel; uniform float uRadius;
-  varying vec2 vUv;
+const VIEW = `
+  uniform sampler2D tDepth; uniform mat4 uInvProj;
   vec3 viewPos(vec2 uv){
     float d = texture2D(tDepth, uv).x;
     vec4 p = uInvProj * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
     return p.xyz / p.w;
-  }
+  }`;
+
+/** r — видимость, g — линейная глубина */
+const gtaoFrag = (slices: number, steps: number) => `
+  ${VIEW}
+  uniform mat4 uProj; uniform vec2 uTexel; uniform float uRadius, uFrame;
+  varying vec2 vUv;
+  #define HPI 1.5707963
   void main(){
     float depth = texture2D(tDepth, vUv).x;
-    if (depth >= 0.99999) { gl_FragColor = vec4(1.0); return; }
+    if (depth >= 0.99999) { gl_FragColor = vec4(1.0, 1e4, 0.0, 1.0); return; }
     vec3 P = viewPos(vUv);
+    vec3 V = normalize(-P);
     // нормаль из соседних глубин (берём ближайшую сторону, без ореолов на краях)
     vec3 r = viewPos(vUv + vec2(uTexel.x, 0.0)) - P, l = P - viewPos(vUv - vec2(uTexel.x, 0.0));
     vec3 u = viewPos(vUv + vec2(0.0, uTexel.y)) - P, d = P - viewPos(vUv - vec2(0.0, uTexel.y));
     vec3 N = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(d.z) ? u : d));
-    float radUv = uRadius * uProj[1][1] * 0.5 / -P.z;
-    float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-    float occ = 0.0;
-    for (int i = 0; i < ${dirs}; i++) {
-      float a = (float(i) + noise) * 6.2831853 / ${dirs}.0;
-      vec2 dir = vec2(cos(a) * uProj[0][0] / uProj[1][1], sin(a)) * min(radUv, 0.15);
-      float horizon = 0.08;
+    // радиус в пикселях
+    float pxRad = min(uRadius * uProj[1][1] * 0.5 / -P.z / uTexel.y, 180.0);
+    if (pxRad < 1.5) { gl_FragColor = vec4(1.0, -P.z, 0.0, 1.0); return; }
+    float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy + uFrame * 5.588238, vec2(0.06711056, 0.00583715))));
+    float noise2 = fract(noise * 7.531 + uFrame * 0.618034);
+    float vis = 0.0;
+    for (int s = 0; s < ${slices}; s++) {
+      float phi = (float(s) + noise) * 3.14159265 / ${slices}.0;
+      vec2 omega = vec2(cos(phi), sin(phi));
+      vec3 dirV = vec3(omega, 0.0);
+      vec3 orthoV = dirV - dot(dirV, V) * V;
+      vec3 axis = normalize(cross(dirV, V));
+      vec3 projN = N - axis * dot(N, axis);
+      float projLen = length(projN);
+      float cosN = clamp(dot(projN, V) / max(projLen, 1e-4), -1.0, 1.0);
+      float n = sign(dot(orthoV, projN)) * acos(cosN);
+      // нижние горизонты — касательная плоскость
+      float low0 = cos(n + HPI), low1 = cos(n - HPI);
+      float h0 = low0, h1 = low1;
       for (int j = 0; j < ${steps}; j++) {
-        float t = (float(j) + fract(noise * 7.13)) / ${steps}.0;
-        vec3 v = viewPos(vUv + dir * (t * t + 0.02)) - P;
-        float len = length(v);
-        float h = dot(N, v) / max(len, 1e-4) * clamp(1.0 - len * len / (uRadius * uRadius * 2.0), 0.0, 1.0);
-        horizon = max(horizon, h);
+        float t = (float(j) + noise2) / ${steps}.0;
+        vec2 off = omega * max(t * t * pxRad, float(j) + 1.0) * uTexel;
+        vec3 s0 = viewPos(vUv + off) - P, s1 = viewPos(vUv - off) - P;
+        float d0 = length(s0), d1 = length(s1);
+        // мягкое затухание к границе радиуса + эвристика толщины
+        float w0 = clamp((uRadius - d0) / (uRadius * 0.45), 0.0, 1.0);
+        float w1 = clamp((uRadius - d1) / (uRadius * 0.45), 0.0, 1.0);
+        h0 = max(h0, mix(low0, dot(s0, V) / max(d0, 1e-4), w0));
+        h1 = max(h1, mix(low1, dot(s1, V) / max(d1, 1e-4), w1));
       }
-      occ += horizon - 0.08;
+      float a0 = acos(clamp(h0, -1.0, 1.0)), a1 = -acos(clamp(h1, -1.0, 1.0));
+      a0 = n + min(a0 - n, HPI);
+      a1 = n + max(a1 - n, -HPI);
+      float arc0 = (cosN + 2.0 * a0 * sin(n) - cos(2.0 * a0 - n)) * 0.25;
+      float arc1 = (cosN + 2.0 * a1 * sin(n) - cos(2.0 * a1 - n)) * 0.25;
+      vis += projLen * (arc0 + arc1);
     }
-    float ao = clamp(1.0 - occ / ${dirs}.0 * 1.5, 0.0, 1.0);
-    gl_FragColor = vec4(vec3(mix(ao, 1.0, smoothstep(25.0, 60.0, -P.z))), 1.0);
+    vis = clamp(vis / ${slices}.0, 0.0, 1.0);
+    vis = pow(vis, 1.35);
+    gl_FragColor = vec4(mix(vis, 1.0, smoothstep(30.0, 70.0, -P.z)), -P.z, 0.0, 1.0);
+  }`;
+
+/** временное накопление с репроекцией */
+const temporalFrag = `
+  ${VIEW}
+  uniform sampler2D tAO, tHistory; uniform mat4 uCamWorld, uPrevViewProj; uniform float uBlend;
+  varying vec2 vUv;
+  void main(){
+    vec2 cur = texture2D(tAO, vUv).rg;
+    vec4 world = uCamWorld * vec4(viewPos(vUv), 1.0);
+    vec4 clip = uPrevViewProj * world;
+    vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
+    float a = 1.0;
+    float ao = cur.r;
+    if (uv.x > 0.0 && uv.y > 0.0 && uv.x < 1.0 && uv.y < 1.0) {
+      vec2 h = texture2D(tHistory, uv).rg;
+      if (abs(h.g - clip.w) < 0.04 * clip.w) { a = uBlend; ao = mix(h.r, cur.r, a); }
+    }
+    gl_FragColor = vec4(ao, cur.g, 0.0, 1.0);
   }`;
 
 const compositeFrag = `
-  uniform sampler2D tColor, tAO, tDepth; uniform vec2 uTexel; uniform float uNear, uFar;
+  uniform sampler2D tColor, tAO; uniform vec2 uTexel;
   varying vec2 vUv;
-  float lin(vec2 uv){ float d = texture2D(tDepth, uv).x; return uNear * uFar / (uFar - d * (uFar - uNear)); }
   void main(){
-    float z = lin(vUv), sum = 0.0, wsum = 0.0;
+    float z = texture2D(tAO, vUv).g, sum = 0.0, wsum = 0.0;
     for (int x = -2; x < 2; x++) for (int y = -2; y < 2; y++) {
-      vec2 uv = vUv + (vec2(float(x), float(y)) + 0.5) * uTexel;
-      float w = exp(-abs(lin(uv) - z) / (0.04 * z)) + 1e-4;
-      sum += texture2D(tAO, uv).x * w; wsum += w;
+      vec2 s = texture2D(tAO, vUv + (vec2(float(x), float(y)) + 0.5) * uTexel).rg;
+      float w = exp(-abs(s.g - z) / (0.03 * z)) + 1e-4;
+      sum += s.r * w; wsum += w;
     }
     vec4 c = texture2D(tColor, vUv);
-    float ao = sum / wsum;
-    gl_FragColor = vec4(c.rgb * mix(vec3(0.28, 0.3, 0.38), vec3(1.0), ao), 1.0);
+    float v = sum / wsum;
+    // multi-bounce: светлые поверхности затеняются меньше и теплее
+    vec3 alb = clamp(c.rgb, 0.04, 0.65);
+    vec3 A = 2.0404 * alb - 0.3324, B = -4.7951 * alb + 0.6417, C = 2.7552 * alb + 0.6903;
+    vec3 ao = max(vec3(v), ((v * A + B) * v + C) * v);
+    // прямой яркий свет AO почти не гасит
+    float lum = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+    ao = mix(ao, vec3(1.0), smoothstep(0.7, 2.2, lum) * 0.6);
+    gl_FragColor = vec4(c.rgb * ao, 1.0);
   }`;
 
 class SceneAOPass extends Pass {
   private sceneRT: THREE.WebGLRenderTarget;
-  private aoRT = new THREE.WebGLRenderTarget(1, 1);
+  private aoRT: THREE.WebGLRenderTarget;
+  private hist: THREE.WebGLRenderTarget[];
   private ao: THREE.ShaderMaterial;
+  private temporal: THREE.ShaderMaterial;
   private comp: THREE.ShaderMaterial;
   private quad = new FullScreenQuad();
+  private prevViewProj = new THREE.Matrix4();
+  private frame = 0;
 
-  constructor(private scene: THREE.Scene, private camera: THREE.PerspectiveCamera, dirs: number, steps: number) {
+  constructor(private scene: THREE.Scene, private camera: THREE.PerspectiveCamera, slices: number, steps: number, private scale: number) {
     super();
     this.needsSwap = true;
     this.sceneRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
     this.sceneRT.depthTexture = new THREE.DepthTexture(1, 1);
-    this.ao = new THREE.ShaderMaterial({
-      vertexShader: quadVert, fragmentShader: aoFrag(dirs, steps), depthTest: false, depthWrite: false,
-      uniforms: { tDepth: { value: null }, uProj: { value: new THREE.Matrix4() }, uInvProj: { value: new THREE.Matrix4() }, uTexel: { value: new THREE.Vector2() }, uRadius: { value: 0.55 } },
+    const half = () => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
+    this.aoRT = half();
+    this.hist = [half(), half()];
+    const mk = (frag: string, uniforms: Record<string, THREE.IUniform>) =>
+      new THREE.ShaderMaterial({ vertexShader: quadVert, fragmentShader: frag, uniforms, depthTest: false, depthWrite: false });
+    this.ao = mk(gtaoFrag(slices, steps), {
+      tDepth: { value: null }, uProj: { value: new THREE.Matrix4() }, uInvProj: { value: new THREE.Matrix4() },
+      uTexel: { value: new THREE.Vector2() }, uRadius: { value: 0.9 }, uFrame: { value: 0 },
     });
-    this.comp = new THREE.ShaderMaterial({
-      vertexShader: quadVert, fragmentShader: compositeFrag, depthTest: false, depthWrite: false,
-      uniforms: { tColor: { value: null }, tAO: { value: null }, tDepth: { value: null }, uTexel: { value: new THREE.Vector2() }, uNear: { value: 0.1 }, uFar: { value: 600 } },
+    this.temporal = mk(temporalFrag, {
+      tDepth: { value: null }, uInvProj: { value: new THREE.Matrix4() }, tAO: { value: null }, tHistory: { value: null },
+      uCamWorld: { value: new THREE.Matrix4() }, uPrevViewProj: { value: new THREE.Matrix4() }, uBlend: { value: 0.12 },
     });
+    this.comp = mk(compositeFrag, { tColor: { value: null }, tAO: { value: null }, uTexel: { value: new THREE.Vector2() } });
   }
 
   setSize(w: number, h: number) {
     this.sceneRT.setSize(w, h);
-    const aw = Math.max(1, Math.floor(w * 0.6)), ah = Math.max(1, Math.floor(h * 0.6));
+    const aw = Math.max(1, Math.floor(w * this.scale)), ah = Math.max(1, Math.floor(h * this.scale));
     this.aoRT.setSize(aw, ah);
+    this.hist.forEach((t) => t.setSize(aw, ah));
     this.ao.uniforms.uTexel.value.set(1 / aw, 1 / ah);
     this.comp.uniforms.uTexel.value.set(1 / aw, 1 / ah);
   }
@@ -114,29 +179,41 @@ class SceneAOPass extends Pass {
   render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget) {
     renderer.setRenderTarget(this.sceneRT);
     renderer.render(this.scene, this.camera);
+    const draw = (mat: THREE.ShaderMaterial, rt: THREE.WebGLRenderTarget | null) => {
+      this.quad.material = mat;
+      renderer.setRenderTarget(rt);
+      this.quad.render(renderer);
+    };
+    this.frame = (this.frame + 1) % 64;
 
     const a = this.ao.uniforms;
     a.tDepth.value = this.sceneRT.depthTexture;
     a.uProj.value.copy(this.camera.projectionMatrix);
     a.uInvProj.value.copy(this.camera.projectionMatrixInverse);
-    this.quad.material = this.ao;
-    renderer.setRenderTarget(this.aoRT);
-    this.quad.render(renderer);
+    a.uFrame.value = this.frame;
+    draw(this.ao, this.aoRT);
+
+    const [read, write] = this.frame % 2 ? [this.hist[0], this.hist[1]] : [this.hist[1], this.hist[0]];
+    const t = this.temporal.uniforms;
+    t.tDepth.value = this.sceneRT.depthTexture;
+    t.uInvProj.value.copy(this.camera.projectionMatrixInverse);
+    t.tAO.value = this.aoRT.texture;
+    t.tHistory.value = read.texture;
+    t.uCamWorld.value.copy(this.camera.matrixWorld);
+    t.uPrevViewProj.value.copy(this.prevViewProj);
+    draw(this.temporal, write);
+    this.prevViewProj.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
 
     const c = this.comp.uniforms;
     c.tColor.value = this.sceneRT.texture;
-    c.tAO.value = this.aoRT.texture;
-    c.tDepth.value = this.sceneRT.depthTexture;
-    c.uNear.value = this.camera.near;
-    c.uFar.value = this.camera.far;
-    this.quad.material = this.comp;
-    renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
-    this.quad.render(renderer);
+    c.tAO.value = write.texture;
+    draw(this.comp, this.renderToScreen ? null : writeBuffer);
   }
 
   dispose() {
     this.sceneRT.depthTexture?.dispose();
-    this.sceneRT.dispose(); this.aoRT.dispose(); this.ao.dispose(); this.comp.dispose(); this.quad.dispose();
+    this.sceneRT.dispose(); this.aoRT.dispose(); this.hist.forEach((t) => t.dispose());
+    this.ao.dispose(); this.temporal.dispose(); this.comp.dispose(); this.quad.dispose();
   }
 }
 
@@ -158,7 +235,9 @@ function Composer({ graphics }: { graphics: string }) {
     const composer = new EffectComposer(gl, target);
     if (heavy) {
       const cam = camera as THREE.PerspectiveCamera;
-      composer.addPass(new SceneAOPass(scene, cam, graphics === "ultra" ? 8 : 5, graphics === "ultra" ? 5 : 3));
+      // ультра: 3 среза × 10 шагов в полном разрешении; высокая: 2 × 6 в 0.6
+      const ultra = graphics === "ultra";
+      composer.addPass(new SceneAOPass(scene, cam, ultra ? 3 : 2, ultra ? 10 : 6, ultra ? 1 : 0.6));
       composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.16, 0.3, 2.4));
     } else composer.addPass(new RenderPass(scene, camera));
     composer.addPass(new OutputPass());

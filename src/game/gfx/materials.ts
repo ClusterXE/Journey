@@ -1,0 +1,152 @@
+// Материалы земли и пещер: смешение слоёв по высоте, трипланар, бамп из производных.
+import * as THREE from "three";
+import { injectDDGI } from "./ddgiShared";
+import { GROUND_PALETTE } from "./geometry";
+
+/** бесшовный периодический шум */
+function periodic(seed: number) {
+  const h = (x: number, y: number) => {
+    const s = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453;
+    return s - Math.floor(s);
+  };
+  const value = (u: number, v: number, p: number) => {
+    const x = u * p, y = v * p, xi = Math.floor(x), yi = Math.floor(y);
+    const fx = x - xi, fy = y - yi, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+    const g = (i: number, j: number) => h(((i % p) + p) % p, ((j % p) + p) % p);
+    return (g(xi, yi) * (1 - sx) + g(xi + 1, yi) * sx) * (1 - sy) + (g(xi, yi + 1) * (1 - sx) + g(xi + 1, yi + 1) * sx) * sy;
+  };
+  const cells = (u: number, v: number, p: number) => {
+    const x = u * p, y = v * p, xi = Math.floor(x), yi = Math.floor(y);
+    let d = 9;
+    for (let j = -1; j <= 1; j++)
+      for (let i = -1; i <= 1; i++) {
+        const cx = (((xi + i) % p) + p) % p, cy = (((yi + j) % p) + p) % p;
+        d = Math.min(d, Math.hypot(xi + i + h(cx, cy) - x, yi + j + h(cy + 7, cx + 3) - y));
+      }
+    return Math.min(1, d);
+  };
+  return { value, cells };
+}
+
+let detail: THREE.DataTexture | null = null;
+/** R — дёрн, G — комки и галька, B — каменные гребни, A — мелкое зерно */
+export function detailTexture() {
+  if (detail) return detail;
+  const S = 512;
+  const data = new Uint8Array(S * S * 4);
+  const n = periodic(1), m = periodic(2);
+  for (let y = 0; y < S; y++)
+    for (let x = 0; x < S; x++) {
+      const u = x / S, v = y / S;
+      const warp = (m.value(u, v, 8) - 0.5) * 0.04;
+      const grass = n.value(u + warp, v, 48) * 0.45 + n.value(u, v + warp, 96) * 0.35 + m.value(u, v, 12) * 0.2;
+      const pebbles = Math.pow(1 - n.cells(u + warp, v - warp, 24), 1.4) * 0.6 + n.value(u, v, 32) * 0.25 + m.value(u, v, 128) * 0.15;
+      const ridge = 1 - Math.abs(m.value(u + warp * 2, v, 10) * 2 - 1);
+      const rock = ridge * ridge * 0.55 + n.cells(u, v, 9) * 0.25 + n.value(u, v, 64) * 0.2;
+      const grain = m.value(u, v, 160) * 0.5 + n.value(u, v, 256) * 0.5;
+      data.set([grass * 255, pebbles * 255, rock * 255, grain * 255], (y * S + x) * 4);
+    }
+  detail = new THREE.DataTexture(data, S, S);
+  detail.wrapS = detail.wrapT = THREE.RepeatWrapping;
+  detail.magFilter = THREE.LinearFilter;
+  detail.minFilter = THREE.LinearMipmapLinearFilter;
+  detail.generateMipmaps = true;
+  detail.anisotropy = 8;
+  detail.needsUpdate = true;
+  return detail;
+}
+
+const BUMP = /* glsl */ `
+vec3 rjBump(vec3 pos, vec3 n, float hgt){
+  vec3 dpx = dFdx(pos), dpy = dFdy(pos);
+  vec3 r1 = cross(dpy, n), r2 = cross(n, dpx);
+  float det = dot(dpx, r1);
+  vec3 grad = sign(det) * (dFdx(hgt) * r1 + dFdy(hgt) * r2);
+  return normalize(abs(det) * n - grad);
+}
+`;
+
+export function terrainMaterial(bump: boolean) {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uDetail = { value: detailTexture() };
+    for (const [k, v] of Object.entries(GROUND_PALETTE)) sh.uniforms[`c_${k}`] = { value: v };
+    sh.vertexShader =
+      "attribute vec4 aSplat; attribute vec3 aExtra; varying vec4 vSplat; varying vec3 vExtra; varying vec2 vXZ;\n" +
+      sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvSplat = aSplat; vExtra = aExtra; vXZ = position.xz;");
+    sh.fragmentShader =
+      "uniform sampler2D uDetail; uniform vec3 c_grass, c_grass2, c_dirt, c_dirt2, c_rock, c_sand, c_snow;\n" +
+      "varying vec4 vSplat; varying vec3 vExtra; varying vec2 vXZ; float rjH; float rjWet;\n" + BUMP +
+      sh.fragmentShader
+        .replace(
+          "#include <color_fragment>",
+          `#include <color_fragment>
+          {
+            vec4 d1 = texture2D(uDetail, vXZ * 0.21);
+            vec4 d2 = texture2D(uDetail, mat2(0.8, 0.6, -0.6, 0.8) * vXZ * 0.047);
+            vec4 d3 = texture2D(uDetail, vXZ * 0.0085);
+            vec4 h = d1 * 0.7 + d2 * 0.3;
+            // смешение слоёв по высоте: камни выступают из земли, трава пробивается пятнами
+            vec4 s = vSplat * 1.4 + h * 0.75 * smoothstep(0.0, 0.15, vSplat);
+            float top = max(s.x, max(s.y, max(s.z, s.w))) - 0.2;
+            vec4 b = max(s - top, 0.0);
+            b /= dot(b, vec4(1.0)) + 1e-5;
+            vec3 grass = mix(c_grass, c_grass2, smoothstep(0.3, 0.75, d2.r * 0.5 + d3.r * 0.5)) * (0.55 + 0.9 * d1.r);
+            vec3 dirt = mix(c_dirt, c_dirt2, smoothstep(0.35, 0.8, d2.g)) * (0.6 + 0.8 * d1.g);
+            vec3 rock = c_rock * (0.45 + 0.75 * d1.b + 0.35 * d2.b);
+            vec3 sand = c_sand * (0.8 + 0.4 * d1.a);
+            vec3 col = b.x * grass + b.y * dirt + b.z * rock + b.w * sand;
+            // опад — тёплые пятна под деревьями
+            col = mix(col, vec3(0.19, 0.09, 0.025) * (0.5 + d1.g), vExtra.z * smoothstep(0.45, 0.75, d1.b * 0.5 + d2.g * 0.5) * 0.8);
+            float snow = smoothstep(0.35, 0.65, vExtra.x + (d1.b - 0.5) * 0.6);
+            col = mix(col, c_snow * (0.9 + 0.2 * d1.a), snow);
+            rjWet = clamp(vExtra.y + (d2.g - 0.5) * 0.4 * step(0.01, vExtra.y), 0.0, 1.0);
+            col *= mix(1.0, 0.5, rjWet);
+            col *= 0.86 + 0.28 * d3.g;
+            diffuseColor.rgb = col;
+            rjH = dot(b, vec4(h.r * 0.045, h.g * 0.09, h.b * 0.16, h.a * 0.025)) * (1.0 - snow * 0.6);
+          }`
+        )
+        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.28, rjWet);")
+        .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${bump ? "normal = rjBump(-vViewPosition, normal, rjH);" : ""}`);
+    injectDDGI(sh);
+  };
+  m.customProgramCacheKey = () => `rj-terrain-${bump}`;
+  return m;
+}
+
+export function caveMaterial(bump: boolean) {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.93, metalness: 0, vertexColors: true });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uDetail = { value: detailTexture() };
+    sh.vertexShader =
+      "varying vec3 vCp; varying vec3 vCn;\n" +
+      sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvCp = position; vCn = normal;");
+    sh.fragmentShader =
+      "uniform sampler2D uDetail; varying vec3 vCp; varying vec3 vCn; float rjH; float rjFloor;\n" + BUMP +
+      sh.fragmentShader
+        .replace(
+          "#include <color_fragment>",
+          `#include <color_fragment>
+          {
+            vec3 n = normalize(vCn);
+            vec3 w = pow(abs(n), vec3(4.0)); w /= dot(w, vec3(1.0));
+            vec4 dx = texture2D(uDetail, vCp.zy * 0.27), dy = texture2D(uDetail, vCp.xz * 0.27), dz = texture2D(uDetail, vCp.xy * 0.27);
+            vec4 d = dx * w.x + dy * w.y + dz * w.z;
+            vec4 big = texture2D(uDetail, (vCp.xz + vCp.y * 0.7) * 0.07);
+            rjFloor = smoothstep(0.55, 0.85, n.y);
+            float soil = 0.45 + 0.75 * d.g + 0.3 * d.a;
+            float stone = 0.4 + 0.85 * d.b + 0.3 * d.a;
+            diffuseColor.rgb *= mix(stone, soil, rjFloor) * (0.75 + 0.5 * big.b);
+            // слоистые прожилки на стенах
+            float strata = sin(vCp.y * 5.5 + big.g * 6.0);
+            diffuseColor.rgb *= 1.0 + strata * 0.13 * (1.0 - rjFloor);
+            rjH = mix(d.b * 0.2, d.g * 0.09, rjFloor);
+          }`
+        )
+        .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${bump ? "normal = rjBump(-vViewPosition, normal, rjH);" : ""}`);
+    injectDDGI(sh);
+  };
+  m.customProgramCacheKey = () => `rj-cave-${bump}`;
+  return m;
+}

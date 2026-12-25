@@ -83,4 +83,79 @@ export const DIALOGUES: Record<string, Omit<DialogueState, "index">> = {
       { speaker: "npc", text: "Спускайся и расскажи всем. Дорога делает нас большими, даже если мы — всего лишь мыши.", emote: "determined", react: "nod" },
     ],
   },
+  squirrel: {
+    npcId: "squirrel",
+    npcName: "Белка Рыжка",
+    npcColor: "#e8873a",
+    onDone: "metSquirrel",
+    lines: [
+      { speaker: "npc", text: "Ой-ой-ой! Крысёнок! Ты не видел моих желудей? Я их так хорошо спрятала, что сама не нашла!", emote: "excited" },
+      { speaker: "hero", text: "Всю рощу перерыла?", emote: "think" },
+      { speaker: "npc", text: "Всю! А тут ещё лис ходит. Принеси мне восемь желудей — и я научу тебя бегать, не задыхаясь.", emote: "explain" },
+      { speaker: "hero", text: "Договорились. Посмотрю под берёзами.", emote: "nod" },
+    ],
+  },
+  squirrelReward: {
+    npcId: "squirrel",
+    npcName: "Белка Рыжка",
+    npcColor: "#e8873a",
+    onDone: "squirrelDone",
+    lines: [
+      { speaker: "npc", text: "Восемь! Целых восемь! Зима отменяется!", emote: "excited" },
+      { speaker: "npc", text: "Держи слово: отталкивайся задними лапами и дыши на каждый второй прыжок. Вот так!", emote: "explain" },
+      { speaker: "hero", text: "Ух ты… Лапы сами бегут!", emote: "excited" },
+    ],
+  },
+  squirrelAfter: {
+    npcId: "squirrel",
+    npcName: "Белка Рыжка",
+    npcColor: "#e8873a",
+    lines: [
+      { speaker: "npc", text: "Бегаешь как настоящая белка. Только хвост подкачал.", emote: "wave" },
+      { speaker: "hero", text: "Зато он не цепляется за ветки.", emote: "nod" },
+    ],
+  },
+  hedgehog: {
+    npcId: "hedgehog",
+    npcName: "Ёж Фрол",
+    npcColor: "#b9966e",
+    onDone: "metHedgehog",
+    lines: [
+      { speaker: "npc", text: "Фух… кто топочет? А, это ты. Я старый, в гроты мне уже не пролезть.", emote: "think" },
+      { speaker: "npc", text: "А там растут кристаллы, что светят всю зиму. Принеси пять — покажу, как точить зубы.", emote: "explain" },
+      { speaker: "hero", text: "Где их искать?", emote: "think" },
+      { speaker: "npc", text: "В хрустальной пещере, за грибным гротом. Да и у озера поблёскивают.", emote: "point" },
+    ],
+  },
+  hedgehogReward: {
+    npcId: "hedgehog",
+    npcName: "Ёж Фрол",
+    npcColor: "#b9966e",
+    onDone: "hedgehogDone",
+    lines: [
+      { speaker: "npc", text: "Как горят! Теперь в моей норе будет светло до самой весны.", emote: "excited" },
+      { speaker: "npc", text: "А теперь смотри: грызи наискосок, верхними резцами веди, нижними режь.", emote: "explain" },
+      { speaker: "hero", text: "Ветки прямо крошатся!", emote: "excited" },
+    ],
+  },
+  hedgehogAfter: {
+    npcId: "hedgehog",
+    npcName: "Ёж Фрол",
+    npcColor: "#b9966e",
+    lines: [
+      { speaker: "npc", text: "Спи спокойно, малец. Кристаллы греют не хуже солнца.", emote: "nod" },
+    ],
+  },
+  snail: {
+    npcId: "snail",
+    npcName: "Улитка Тиша",
+    npcColor: "#a9c97a",
+    onDone: "raceStart",
+    lines: [
+      { speaker: "npc", text: "При-и-вет. Я чемпион пруда по скорости. Правда, соревновался только сам с собой.", emote: "wave" },
+      { speaker: "hero", text: "И кто победил?", emote: "think" },
+      { speaker: "npc", text: "Я. Но было напряжённо. Пробеги по моим кольцам быстрее, чем за пятьдесят пять секунд!", emote: "excited" },
+      { speaker: "hero", text: "Считай, что я уже на старте!", emote: "excited" },
+    ],
+  },
 };

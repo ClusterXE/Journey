@@ -1,9 +1,13 @@
-// ── Мир: рельеф, коллайдеры, точки интереса ──────────────────────────────
+// ── Мир: рельеф, биомы, коллайдеры, точки интереса ───────────────────────
+import { fbm2, rng } from "./noise";
+
 export const WORLD = {
   size: 240,
   peak: { x: 0, z: -92 },
   spawn: { x: 0, z: 34 },
   cityPos: { x: 0, z: -165 },
+  /** игровая область поверхности */
+  bounds: { x0: -78, x1: 78, z0: -106, z1: 90 },
 };
 
 export function clamp(v: number, a: number, b: number) {
@@ -17,157 +21,166 @@ export function smoothstep(a: number, b: number, x: number) {
   return t * t * (3 - 2 * t);
 }
 
+/** лужа, у которой начинается игра */
+export const PUDDLE = { x: -6, z: 36, r: 1.7 };
+/** тихий пруд на юге */
+export const POND = { x: 16, z: 68, r: 10 };
+
+export function streamCenter(x: number) {
+  return -20 - Math.sin(x * 0.08) * 3;
+}
+export function streamDistance(x: number, z: number) {
+  return Math.abs(z - streamCenter(x));
+}
+
 // Высота поверхности (без подземелья)
 export function groundHeight(x: number, z: number): number {
   const h = rawHeight(x, z);
   // смотровая площадка на вершине
   const pd = Math.hypot(x - WORLD.peak.x, z - WORLD.peak.z);
   if (pd < 7) return lerp(rawHeight(WORLD.peak.x, WORLD.peak.z), h, smoothstep(3.6, 7, pd));
+  // чаша пруда
+  const wd = Math.hypot(x - POND.x, z - POND.z);
+  if (wd < POND.r + 6) {
+    const base = rawHeight(POND.x, POND.z);
+    const bowl = base - 1.15 * (1 - smoothstep(POND.r * 0.45, POND.r + 0.6, wd));
+    return lerp(bowl, h, smoothstep(POND.r + 0.6, POND.r + 6, wd));
+  }
   // ровная площадка под лужей из пролога
   const d = Math.hypot(x - PUDDLE.x, z - PUDDLE.z);
   if (d >= PUDDLE.r + 3.4) return h;
   return lerp(rawHeight(PUDDLE.x, PUDDLE.z), h, smoothstep(PUDDLE.r + 1.2, PUDDLE.r + 3.4, d));
 }
 
-/** лужа, у которой начинается игра */
-export const PUDDLE = { x: -6, z: 36, r: 1.7 };
+export function pondLevel() {
+  return rawHeight(POND.x, POND.z) - 0.38;
+}
 
 function rawHeight(x: number, z: number): number {
   // базовые холмы
   let h =
     Math.sin(x * 0.08) * Math.cos(z * 0.07) * 0.9 +
     Math.sin(x * 0.21 + z * 0.16) * 0.28 +
-    Math.cos(z * 0.19 - x * 0.11) * 0.32;
+    Math.cos(z * 0.19 - x * 0.11) * 0.32 +
+    (fbm2(x * 0.13, z * 0.13) - 0.5) * 0.55;
 
-  // ручей — ложбина вдоль z = -20
-  const streamD = Math.abs(z + 20 + Math.sin(x * 0.08) * 3);
+  // ручей — ложбина
+  const streamD = streamDistance(x, z);
   h -= Math.exp(-(streamD * streamD) / 6) * 1.1;
 
   // гора на севере: растёт после z < -25, пик ~ +26
   const t = clamp((-z - 25) / 67, 0, 1);
   const mount = t * t * (3 - 2 * t) * 30;
-  // сужение к пику, чтобы была тропа
   const radial = Math.exp(-(x * x) / 900) * 0.35 + 0.65;
-  h += mount * (0.55 + 0.45 * radial);
+  const side = 1 - 0.55 * smoothstep(60, 190, Math.abs(x));
+  h += mount * (0.55 + 0.45 * radial) * side;
 
   // острый пик
   const dx = x - WORLD.peak.x;
   const dz = z - WORLD.peak.z;
-  const d2 = dx * dx + dz * dz;
-  h += Math.exp(-d2 / 220) * 7;
+  h += Math.exp(-(dx * dx + dz * dz) / 220) * 7;
 
   // холм нор у спавна
   const sx = x - WORLD.spawn.x;
   const sz = z - WORLD.spawn.z;
   h += Math.exp(-(sx * sx + sz * sz) / 60) * 1.2;
 
+  // холмы за пределами игровой зоны — естественная «чаша» леса
+  const out = Math.hypot(Math.max(Math.abs(x) - 82, 0), Math.max(z - 94, 0));
+  if (out > 0) h += smoothstep(0, 70, out) * (fbm2(x * 0.022, z * 0.022) * 17 - 3);
+
   // за городом — обрыв вниз (вид на город)
   if (z < -105) {
-    h -= (-z - 105) * 0.35;
+    h -= Math.min((-z - 105) * 0.72, 32) * (1 - 0.6 * smoothstep(90, 200, Math.abs(x)));
   }
   return h;
 }
 
-export const UNDER_Y = -6.2;
+export const UNDER_Y = -16;
 
-// Пол подземелья: плоский + лёгкий шум
-export function burrowFloor(x: number, z: number): number {
-  return UNDER_Y + Math.sin(x * 0.8) * 0.05 + Math.cos(z * 0.7) * 0.05;
-}
-
-// Проверка — внутри ли тоннелей (для потолка и логики)
-export function isInBurrowArea(x: number, z: number): boolean {
-  // главная нора: вытянутая зона вокруг спавна + коридор к выходу
-  const inMain =
-    x > -14 && x < 14 && z > 18 && z < 42;
-  const inCorridor =
-    x > -4 && x < 20 && z > 0 && z < 20;
-  const inExitChamber =
-    x > 10 && x < 24 && z > -4 && z < 10;
-  return inMain || inCorridor || inExitChamber;
-}
-
-// Входы/выходы нор: верх <-> низ
-export const BURROW_PORTALS = [
-  {
-    id: "home",
-    top: { x: -2, z: 31 },
-    bottom: { x: -2, z: 31 },
-    name: "Домашняя нора",
-  },
-  {
-    id: "forest",
-    top: { x: 16, z: 3 },
-    bottom: { x: 16, z: 3 },
-    name: "Лесной лаз",
-  },
+// ── Тропы ────────────────────────────────────────────────────────────────
+export const PATHS: [number, number][][] = [
+  [[0, 40], [0, 20], [0, 0], [0, -30], [0, -60], [0, -86]],
+  [[0, 40], [5, 50], [6, 60], [8, 66]],
+  [[0, 40], [-14, 48], [-28, 54], [-40, 58]],
+  [[0, 12], [-16, 10], [-34, 6], [-52, 4]],
+  [[0, 14], [18, 18], [34, 20], [50, 20]],
+  [[0, -44], [20, -48], [36, -46], [50, -44]],
+  [[0, -38], [-22, -40], [-46, -40]],
+  [[5, 50], [22, 52], [40, 56]],
 ];
 
-// Деревья (позиции фиксированные для стабильности)
-export const TREES: { x: number; z: number; s: number; hollow: boolean }[] = [
-  { x: -10, z: 22, s: 1.3, hollow: true },
-  { x: 9, z: 18, s: 1.1, hollow: false },
-  { x: -18, z: 8, s: 1.5, hollow: true },
-  { x: 4, z: 6, s: 1.2, hollow: false },
-  { x: -6, z: -2, s: 1.6, hollow: true },
-  { x: 22, z: -6, s: 1.2, hollow: false },
-  { x: -24, z: -12, s: 1.4, hollow: false },
-  { x: 8, z: -12, s: 1.35, hollow: true },
-  { x: -14, z: -28, s: 1.5, hollow: false },
-  { x: 14, z: -30, s: 1.2, hollow: false },
-  { x: -2, z: -38, s: 1.7, hollow: true },
-  { x: 20, z: -42, s: 1.3, hollow: false },
-  { x: -22, z: -44, s: 1.4, hollow: false },
-  { x: 6, z: -52, s: 1.5, hollow: false },
-  { x: -12, z: -58, s: 1.3, hollow: true },
-  { x: 12, z: -62, s: 1.2, hollow: false },
-  { x: -4, z: -70, s: 1.4, hollow: false },
-  { x: 18, z: 12, s: 1.1, hollow: false },
-  { x: -26, z: 18, s: 1.2, hollow: true },
-  { x: 26, z: 22, s: 1.3, hollow: false },
-];
-
-// Камни
-export const ROCKS: { x: number; z: number; s: number }[] = [
-  { x: 5, z: 26, s: 0.9 },
-  { x: -8, z: 12, s: 1.2 },
-  { x: 12, z: -16, s: 1.4 },
-  { x: -16, z: -20, s: 1.1 },
-  { x: 3, z: -44, s: 1.0 },
-  { x: -9, z: -52, s: 1.5 },
-  { x: 7, z: -68, s: 1.6 },
-  { x: 0, z: -82, s: 2.2 },
-  { x: -6, z: -88, s: 1.6 },
-];
-
-// Густая трава для скрытности (круги)
-export const GRASS_PATCHES: { x: number; z: number; r: number }[] = [
-  { x: 0, z: 24, r: 9 },
-  { x: -12, z: 10, r: 8 },
-  { x: 10, z: 8, r: 7 },
-  { x: -4, z: -6, r: 9 },
-  { x: 14, z: -18, r: 8 },
-  { x: -14, z: -34, r: 9 },
-  { x: 4, z: -46, r: 8 },
-  { x: -6, z: -60, r: 10 },
-  { x: 2, z: -76, r: 8 },
-];
-
-export function grassDensity(x: number, z: number): number {
-  let d = 0;
-  for (const p of GRASS_PATCHES) {
-    const dx = x - p.x;
-    const dz = z - p.z;
-    const dist = Math.sqrt(dx * dx + dz * dz);
-    if (dist < p.r) d = Math.max(d, 1 - dist / p.r);
+export function pathDistance(x: number, z: number): number {
+  let best = 1e9;
+  for (const path of PATHS) {
+    for (let i = 0; i < path.length - 1; i++) {
+      const [ax, az] = path[i], [bx, bz] = path[i + 1];
+      const ux = bx - ax, uz = bz - az;
+      const t = clamp(((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz), 0, 1);
+      best = Math.min(best, Math.hypot(x - ax - ux * t, z - az - uz * t));
+    }
   }
-  // гора лысая
-  if (z < -70) d *= clamp((-70 - z) / -20 + 1, 0, 1) * 0.5;
-  // ручей без травы
-  const streamD = Math.abs(z + 20 + Math.sin(x * 0.08) * 3);
-  if (streamD < 2.5) d *= 0.15;
-  return d;
+  return best;
 }
+
+// ── Норы: входы/выходы ───────────────────────────────────────────────────
+const portal = (id: string, x: number, z: number, name: string) => ({ id, top: { x, z }, bottom: { x, z }, name });
+export const BURROW_PORTALS = [
+  portal("home", -2, 31, "Домашняя нора"),
+  portal("forest", 16, 3, "Лесной лаз"),
+  portal("west", -26, -12, "Лаз у ручья"),
+  portal("east", 30, -30, "Каменный лаз"),
+  portal("south", -28, 48, "Старый отнорок"),
+];
+
+// ── Названные места (для исследования) ──────────────────────────────────
+export const PLACES = [
+  { id: "home", name: "Домашняя нора", x: -2, z: 31, r: 9 },
+  { id: "pond", name: "Тихий пруд", x: 16, z: 68, r: 15 },
+  { id: "picnic", name: "Брошенный пикник", x: -40, z: 60, r: 11 },
+  { id: "birch", name: "Берёзовая роща", x: -52, z: 4, r: 15 },
+  { id: "bramble", name: "Ежевичная поляна", x: 50, z: 20, r: 12 },
+  { id: "stump", name: "Пень-великан", x: 40, z: 56, r: 10 },
+  { id: "stones", name: "Каменная гряда", x: 50, z: -44, r: 13 },
+  { id: "webs", name: "Паучий овраг", x: -46, z: -40, r: 13 },
+  { id: "stream", name: "Ручей", x: -13, z: -19, r: 8 },
+  { id: "peak", name: "Пик горы", x: 0, z: -92, r: 8 },
+];
+
+// ── Деревья ──────────────────────────────────────────────────────────────
+export type TreeKind = "oak" | "birch" | "pine";
+export interface TreeDef { x: number; z: number; s: number; hollow: boolean; kind: TreeKind; hero?: boolean }
+
+const HERO_TREES: [number, number, number, boolean][] = [
+  [-10, 22, 1.3, true], [9, 18, 1.1, false], [-18, 8, 1.5, true], [4.4, 6, 1.2, false], [-6, -2, 1.6, true],
+  [22, -6, 1.2, false], [-24, -4, 1.4, false], [8, -12, 1.35, true], [-14, -28, 1.5, false], [14, -30, 1.2, false],
+  [-4.5, -38, 1.7, true], [20, -42, 1.3, false], [-22, -46, 1.4, false], [6, -52, 1.5, false], [-12, -58, 1.3, true],
+  [12, -62, 1.2, false], [-5, -70, 1.4, false], [18, 12, 1.1, false], [-26, 18, 1.2, true], [26, 26, 1.3, false],
+];
+
+export const ROCKS: { x: number; z: number; s: number }[] = [
+  { x: 5, z: 26, s: 0.9 }, { x: -8, z: 12, s: 1.2 }, { x: 12, z: -16, s: 1.4 }, { x: -16, z: -23, s: 1.1 },
+  { x: 3.6, z: -44, s: 1.0 }, { x: -9, z: -52, s: 1.5 }, { x: 7, z: -68, s: 1.6 }, { x: -4.5, z: -82, s: 2.0 },
+  { x: -7, z: -88, s: 1.6 },
+  // каменная гряда
+  { x: 46, z: -40, s: 2.4 }, { x: 53, z: -42, s: 3.4 }, { x: 57, z: -49, s: 2.6 }, { x: 47, z: -51, s: 1.8 },
+  { x: 62, z: -40, s: 2.0 }, { x: 43, z: -55, s: 1.3 }, { x: 58, z: -34, s: 1.5 },
+  // прочие валуны
+  { x: -62, z: 30, s: 2.1 }, { x: 64, z: 46, s: 2.3 }, { x: -58, z: -58, s: 2.6 }, { x: 34, z: -70, s: 2.0 },
+  { x: -34, z: -66, s: 1.7 }, { x: 30, z: 74, s: 1.5 }, { x: -68, z: 72, s: 2.2 }, { x: 70, z: -8, s: 2.0 },
+];
+
+/** полые брёвна: сквозные тоннели */
+export const LOGS = [
+  { x: -4.5, z: 13.5, rot: 0.25, len: 6.5, r: 1.15 },
+  { x: 10, z: -8, rot: 1.35, len: 6, r: 1.1 },
+  { x: -36, z: 22, rot: -0.7, len: 8, r: 1.3 },
+  { x: 40, z: 6, rot: 0.9, len: 7, r: 1.2 },
+  { x: 20, z: 44, rot: 1.9, len: 6, r: 1.1 },
+  { x: -48, z: -26, rot: 0.1, len: 9, r: 1.45 },
+];
+
+export const STUMP = { x: 40, z: 56, r: 3.2 };
 
 // NPC
 export const NPC_SPOTS = {
@@ -176,40 +189,166 @@ export const NPC_SPOTS = {
   beetle: { x: 4, z: 30, under: true },
   frog: { x: -13, z: -19 },
   sparrow: { x: 3, z: -48.5 },
+  squirrel: { x: -47, z: 8 },
+  hedgehog: { x: 45, z: 17 },
+  snail: { x: 6, z: 59 },
 };
 
-// Грызаемое / собираемое
+// Грызаемое
 export const GNAW_SPOTS = [
   { id: "blockage", x: 6, z: 26, under: true, label: "Завал из веток" },
-  { id: "root", x: -5.5, z: -2.5, under: false, label: "Толстый корень" },
-  { id: "cache", x: 7.5, z: -11, under: false, label: "Сухой сучок" },
+  { id: "root", x: -5.5, z: -6.5, under: false, label: "Толстый корень" },
+  { id: "cache", x: 7.5, z: -15, under: false, label: "Сухой сучок" },
+  { id: "web1", x: -42, z: -36, under: false, label: "Паутина с бабочкой" },
+  { id: "web2", x: -50, z: -42, under: false, label: "Паутина с бабочкой" },
+  { id: "web3", x: -44, z: -47, under: false, label: "Паутина с бабочкой" },
+  { id: "web4", x: -55, z: -35, under: false, label: "Паутина с бабочкой" },
 ];
 
 export const SEEDS: { id: string; x: number; z: number; under: boolean }[] = [
-  { id: "s1", x: -6, z: 26, under: true },
+  { id: "s1", x: -6, z: 28, under: true },
   { id: "s2", x: 12, z: 10, under: false },
-  { id: "s3", x: -13, z: -15, under: false },
+  { id: "s3", x: -13, z: -14, under: false },
   { id: "s4", x: 8.5, z: -45, under: false },
   { id: "s5", x: -3, z: -66, under: false },
 ];
 
+// ── Предметы активностей ─────────────────────────────────────────────────
+export type ItemKind = "acorn" | "crystal" | "trinket" | "berry";
+export interface Item { id: string; kind: ItemKind; x: number; z: number; under: boolean; name?: string }
+
+const items = (kind: ItemKind, under: boolean, pts: [number, number, string?][]): Item[] =>
+  pts.map(([x, z, name], i) => ({ id: `${kind}${under ? "u" : ""}${i}`, kind, x, z, under, name }));
+
+export const ITEMS: Item[] = [
+  ...items("acorn", false, [[-52, 14], [-58, 2], [-44, -4], [-60, 12], [-50, -10], [-38, 14], [-66, -6], [-30, 8], [-55, 22], [-22, 2]]),
+  ...items("crystal", true, [[36, -9], [41, -3], [32, 1], [2, -18], [-16, 11], [13, 19], [-22.4, 1.2]]),
+  ...items("trinket", false, [[-43, 62, "Медная пуговица"], [-35, 55, "Стеклянный шарик"], [39, 49, "Ржавый ключик"], [55, -46, "Серебряное колечко"], [24, 76, "Рыболовный колокольчик"]]),
+  ...items("berry", false, [[47, 17], [53, 23], [49, 26], [55, 15], [44, 24], [-24, 42], [28, -54], [-40, -16], [10, 78], [-64, 44]]),
+];
+
+/** кольца забега улитки */
+export const RACE_POINTS: [number, number][] = [[12, 54], [28, 54], [34, 38], [22, 24], [2, 16], [-16, 30], [-14, 50], [4, 57]];
+export const RACE_LIMIT = 55;
+
 // Хищники
 export const PREDATOR_HOME = {
-  fox1: [
-    { x: -8, z: 2 },
-    { x: 6, z: -4 },
-    { x: 12, z: 6 },
-    { x: -2, z: 12 },
-  ],
-  fox2: [
-    { x: -10, z: -40 },
-    { x: 8, z: -36 },
-    { x: 2, z: -56 },
-  ],
+  fox1: [{ x: -8, z: 2 }, { x: 6, z: -4 }, { x: 12, z: 6 }, { x: -2, z: 12 }],
+  fox2: [{ x: -10, z: -40 }, { x: 8, z: -36 }, { x: 2, z: -56 }],
+  fox3: [{ x: -44, z: 18 }, { x: -60, z: -8 }, { x: -40, z: -18 }, { x: -34, z: 6 }],
+  fox4: [{ x: 58, z: 32 }, { x: 62, z: 4 }, { x: 40, z: -8 }, { x: 36, z: 28 }],
   owlCenter: { x: 0, z: -30 },
-  snake: { x: -8, z: -21 },
+  snake: { x: -8, z: -23 },
+  snake2: { x: 34, z: 72 },
 };
 
 export function isUnderground(y: number) {
-  return y < -2;
+  return y < -8;
+}
+
+// ── Генерация леса и травы ───────────────────────────────────────────────
+function reserved(x: number, z: number, pad: number) {
+  if (pathDistance(x, z) < 2.2 + pad) return true;
+  if (streamDistance(x, z) < 3 + pad) return true;
+  if (Math.hypot(x - POND.x, z - POND.z) < POND.r + 2 + pad) return true;
+  if (Math.hypot(x - PUDDLE.x, z - PUDDLE.z) < 7) return true;
+  if (BURROW_PORTALS.some((p) => Math.hypot(x - p.top.x, z - p.top.z) < 4.5 + pad)) return true;
+  if (Object.values(NPC_SPOTS).some((n) => Math.hypot(x - n.x, z - n.z) < 4.5 + pad)) return true;
+  if (GNAW_SPOTS.some((g) => !g.under && Math.hypot(x - g.x, z - g.z) < 3 + pad)) return true;
+  if (ITEMS.some((g) => !g.under && Math.hypot(x - g.x, z - g.z) < 1.2 + pad)) return true;
+  if (RACE_POINTS.some(([a, b]) => Math.hypot(x - a, z - b) < 2.5 + pad)) return true;
+  if (ROCKS.some((r) => Math.hypot(x - r.x, z - r.z) < r.s + 1.5 + pad)) return true;
+  if (LOGS.some((l) => Math.hypot(x - l.x, z - l.z) < l.len / 2 + 1 + pad)) return true;
+  if (Math.hypot(x - STUMP.x, z - STUMP.z) < 6) return true;
+  if (Math.hypot(x + 40, z - 60) < 8) return true; // пикник
+  return false;
+}
+
+export const TREES: TreeDef[] = (() => {
+  const list: TreeDef[] = HERO_TREES.map(([x, z, s, hollow]) => ({ x, z, s, hollow, kind: "oak", hero: true }));
+  const rand = rng(2024);
+  const b = WORLD.bounds;
+  let tries = 0;
+  while (list.length < 150 && tries++ < 6000) {
+    // половина — плотная опушка по краям, половина — внутри
+    let x = lerp(b.x0 - 4, b.x1 + 4, rand()), z = lerp(-86, b.z1 + 4, rand());
+    if (rand() < 0.45) {
+      if (rand() < 0.65) x = (rand() < 0.5 ? -1 : 1) * lerp(68, 84, rand());
+      else z = lerp(82, 96, rand());
+    }
+    if (Math.abs(x) < 30 && z < 44 && z > -80) continue; // сюжетная часть — вручную
+    if (Math.abs(x) < 9 && z < -70) continue;
+    if (reserved(x, z, 0.5)) continue;
+    const s = 0.9 + rand() * 0.75;
+    if (list.some((t) => Math.hypot(t.x - x, t.z - z) < (t.s + s) * 1.8)) continue;
+    const birch = Math.hypot(x + 52, z - 4) < 24;
+    const pine = z < -34 ? rand() < 0.75 : rand() < 0.18;
+    list.push({ x, z, s, hollow: false, kind: birch ? "birch" : pine ? "pine" : "oak" });
+  }
+  return list;
+})();
+
+// Густая трава для скрытности (круги)
+export const GRASS_PATCHES: { x: number; z: number; r: number }[] = [
+  { x: 0, z: 24, r: 9 }, { x: -12, z: 10, r: 8 }, { x: 10, z: 8, r: 7 }, { x: -4, z: -6, r: 9 },
+  { x: 14, z: -18, r: 8 }, { x: -14, z: -34, r: 9 }, { x: 4, z: -46, r: 8 }, { x: -6, z: -60, r: 10 },
+  { x: 2, z: -76, r: 8 },
+  { x: -34, z: 14, r: 10 }, { x: -52, z: -10, r: 9 }, { x: -44, z: 28, r: 10 }, { x: -30, z: 40, r: 8 },
+  { x: -24, z: 64, r: 11 }, { x: 4, z: 78, r: 9 }, { x: 30, z: 68, r: 9 }, { x: 54, z: 62, r: 10 },
+  { x: 32, z: 40, r: 9 }, { x: 58, z: 26, r: 9 }, { x: 40, z: 2, r: 10 }, { x: 58, z: -18, r: 10 },
+  { x: 34, z: -40, r: 9 }, { x: -34, z: -30, r: 10 }, { x: -60, z: -34, r: 9 }, { x: -30, z: -56, r: 10 },
+  { x: -62, z: 56, r: 10 }, { x: 24, z: -62, r: 9 },
+];
+
+export function grassDensity(x: number, z: number): number {
+  let d = 0;
+  for (const p of GRASS_PATCHES) {
+    const dx = x - p.x, dz = z - p.z;
+    const dist = Math.sqrt(dx * dx + dz * dz);
+    if (dist < p.r) d = Math.max(d, 1 - dist / p.r);
+  }
+  // гора лысая
+  if (z < -70) d *= clamp((-70 - z) / -20 + 1, 0, 1) * 0.5;
+  // ручей без травы
+  if (streamDistance(x, z) < 2.5) d *= 0.15;
+  return d;
+}
+
+// ── Смешение материалов земли (общее для террейна и DDGI) ────────────────
+export interface Splat { grass: number; dirt: number; rock: number; sand: number; snow: number; wet: number; litter: number }
+
+export function terrainSplat(x: number, z: number, h: number, slope: number): Splat {
+  const n = fbm2(x * 0.11, z * 0.11);
+  const n2 = fbm2(x * 0.45 + 31, z * 0.45);
+  let grass = 1, dirt = 0, rock = 0, sand = 0, wet = 0;
+  // тропы с рваными краями
+  const path = 1 - smoothstep(0.6, 2.8, pathDistance(x, z) + (n2 - 0.5) * 2.2);
+  dirt = Math.max(dirt, path);
+  dirt = Math.max(dirt, 1 - smoothstep(3, 7, Math.hypot(x - WORLD.spawn.x, z - WORLD.spawn.z) + (n2 - 0.5) * 3));
+  dirt = Math.max(dirt, smoothstep(0.62, 0.8, n) * 0.75);
+  for (const p of BURROW_PORTALS) dirt = Math.max(dirt, 1 - smoothstep(2, 4, Math.hypot(x - p.top.x, z - p.top.z)));
+  // скалы: крутые склоны и высота
+  // по бокам от пика склоны остаются зелёными
+  const lift = 11 * smoothstep(14, 45, Math.abs(x));
+  rock = Math.max(smoothstep(0.5, 0.85, slope + (n2 - 0.5) * 0.3), smoothstep(9 + lift, 19 + lift, h + (n - 0.5) * 12) * (z < -30 && Math.abs(x) < 130 ? 1 : 0.15));
+  // берега
+  const sd = streamDistance(x, z) + (n2 - 0.5) * 1.2;
+  const pd = Math.hypot(x - POND.x, z - POND.z) + (n2 - 0.5) * 2;
+  sand = Math.max(1 - smoothstep(1.7, 3.2, sd), 1 - smoothstep(POND.r, POND.r + 2.4, pd));
+  wet = Math.max(1 - smoothstep(1.2, 3.4, sd), 1 - smoothstep(POND.r - 0.5, POND.r + 1.8, pd));
+  const pud = 1 - smoothstep(PUDDLE.r, PUDDLE.r + 1.3, Math.hypot(x - PUDDLE.x, z - PUDDLE.z));
+  wet = Math.max(wet, pud);
+  dirt = Math.max(dirt, pud);
+  const snow = smoothstep(23, 31, h + (n2 - 0.5) * 9);
+  // опад под деревьями
+  let litter = 0;
+  for (const t of TREES) {
+    const d = Math.hypot(x - t.x, z - t.z);
+    if (d < t.s * 5) litter = Math.max(litter, 1 - smoothstep(t.s * 1.2, t.s * 5, d + (n2 - 0.5) * 2));
+  }
+  dirt = Math.max(dirt, litter * 0.55);
+  dirt *= 1 - sand;
+  rock *= 1 - sand;
+  grass = Math.max(0, 1 - Math.max(dirt, rock, sand));
+  return { grass, dirt, rock, sand, snow, wet, litter };
 }

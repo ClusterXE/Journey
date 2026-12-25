@@ -3,17 +3,14 @@ import { useEffect, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { GRASS_PATCHES, groundHeight, NPC_SPOTS, PUDDLE } from "./world";
+import { GRASS_PATCHES, groundHeight, NPC_SPOTS, PUDDLE, POND, BURROW_PORTALS, pathDistance, streamDistance } from "./world";
 import { refs, useGame } from "./store";
 import { stage } from "./cine";
+import { injectDDGI } from "./gfx/ddgiShared";
+import { paint, blendWithGround, leafClusterGeometry } from "./gfx/geometry";
+import { rng } from "./noise";
 
-/** детерминированный генератор — мир одинаков при каждом запуске */
-export function rng(seed: number) {
-  return () => {
-    seed = (seed * 16807) % 2147483647;
-    return (seed - 1) / 2147483646;
-  };
-}
+export { rng };
 
 /** круглая мягкая точка для частиц */
 let dot: THREE.CanvasTexture | null = null;
@@ -111,12 +108,14 @@ function grassMaterial() {
       "#include <normal_fragment_begin>",
       "#include <normal_fragment_begin>\nnormal = normalize(vNormal);"
     );
+    injectDDGI(sh);
   };
   return m;
 }
 
 export function Grass({ graphics }: { graphics: string }) {
-  const count = graphics === "low" ? 1800 : graphics === "medium" ? 4000 : graphics === "high" ? 6500 : 10000;
+  const count = graphics === "low" ? 4200 : graphics === "medium" ? 10000 : graphics === "high" ? 19000 : 30000;
+  const range = graphics === "low" ? 34 : graphics === "medium" ? 46 : graphics === "high" ? 60 : 76;
   const meshes = useMemo(() => {
     const geo = clumpGeometry(graphics === "low" ? 4 : graphics === "ultra" ? 8 : 6, graphics === "low" ? 3 : 4);
     const mat = grassMaterial();
@@ -126,18 +125,21 @@ export function Grass({ graphics }: { graphics: string }) {
     let placed = 0, tries = 0;
     while (placed < count && tries++ < count * 12) {
       let x: number, z: number, tall = false;
-      if (rand() < 0.6) {
+      if (rand() < 0.55) {
         const p = GRASS_PATCHES[Math.floor(rand() * GRASS_PATCHES.length)];
         const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * p.r;
         x = p.x + Math.cos(a) * r; z = p.z + Math.sin(a) * r;
         tall = true;
       } else {
-        x = (rand() - 0.5) * 110; z = 48 - rand() * 125;
+        x = (rand() - 0.5) * 184; z = 102 - rand() * 180;
       }
-      if (Math.abs(x) < 2.2 && z > -80) continue; // тропа
-      if (Math.abs(z + 20 + Math.sin(x * 0.08) * 3) < 2) continue; // ручей
-      if (z < -72) continue;
+      if (pathDistance(x, z) < 1.1 + rand() * 1.1) continue; // тропы с мягкой кромкой
+      if (streamDistance(x, z) < 2) continue; // ручей
+      if (z < -76) continue;
       if (Math.hypot(x - PUDDLE.x, z - PUDDLE.z) < PUDDLE.r + 0.7) continue;
+      if (Math.hypot(x - POND.x, z - POND.z) < POND.r + 0.6) continue;
+      if (BURROW_PORTALS.some((p) => Math.hypot(x - p.top.x, z - p.top.z) < 2.6)) continue;
+      if (Math.hypot(x + 40, z - 60) < 5.5) continue; // скатерть
       // поляны вокруг собеседников: трава там низкая
       if (tall && Object.values(NPC_SPOTS).some((n) => Math.hypot(x - n.x, z - n.z) < 2.4)) tall = false;
       const s = tall ? 1.15 + rand() * 0.9 : 0.35 + rand() * 0.45;
@@ -146,7 +148,7 @@ export function Grass({ graphics }: { graphics: string }) {
       d.scale.set(tall ? 1.15 : 1, s, tall ? 1.15 : 1);
       d.updateMatrix();
       const c = new THREE.Color().setHSL(0.22 + rand() * 0.1, 0.25, 0.68 + rand() * 0.25);
-      const key = `${Math.floor(x / 22)},${Math.floor(z / 22)}`;
+      const key = `${Math.floor(x / 16)},${Math.floor(z / 16)}`;
       if (!chunks.has(key)) chunks.set(key, []);
       chunks.get(key)!.push({ m: d.matrix.clone(), c });
       placed++;
@@ -167,7 +169,12 @@ export function Grass({ graphics }: { graphics: string }) {
     (meshes[0]?.material as THREE.Material | undefined)?.dispose();
   }, [meshes]);
 
-  useFrame((_, dt) => {
+  useFrame((state, dt) => {
+    // дальние квадраты травы не рисуем
+    for (const m of meshes) {
+      const b = m.boundingSphere!;
+      m.visible = Math.hypot(b.center.x - state.camera.position.x, b.center.z - state.camera.position.z) - b.radius < range;
+    }
     uniforms.uTime.value += dt;
     const p = refs.player;
     uniforms.uPlayer.value.set(p.x, p.y, p.z);
@@ -204,7 +211,7 @@ export function Litter({ count }: { count: number }) {
     const m = new THREE.InstancedMesh(geo, mat, count);
     const rand = rng(99), d = new THREE.Object3D(), c = new THREE.Color();
     for (let i = 0; i < count; i++) {
-      const x = (rand() - 0.5) * 70, z = 48 - rand() * 115;
+      const x = (rand() - 0.5) * 160, z = 96 - rand() * 170;
       const wet = Math.hypot(x - PUDDLE.x, z - PUDDLE.z) < PUDDLE.r;
       d.position.set(x, groundHeight(x, z) + 0.035, z);
       d.rotation.set((rand() - 0.5) * 0.3, rand() * 6.3, (rand() - 0.5) * 0.3);
@@ -221,7 +228,7 @@ export function Litter({ count }: { count: number }) {
 }
 
 // ── Деревья ──
-function trunkGeometry(s: number, h: number, hollow: boolean, seed: number) {
+export function trunkGeometry(s: number, h: number, hollow: boolean, seed: number) {
   const g = new THREE.CylinderGeometry(1, 1, 1, 96, 60, true);
   const pos = g.attributes.position;
   const col = new Float32Array(pos.count * 3);
@@ -232,27 +239,71 @@ function trunkGeometry(s: number, h: number, hollow: boolean, seed: number) {
     const u = Math.pow(pos.getY(i) + 0.5, 1.9);
     const y = u * h;
     const ridge = Math.abs(Math.sin(a * 11 + Math.sin(y * 1.3 + seed) * 1.6 + Math.sin(a * 3 + y * 0.6)));
-    const flare = Math.exp(-y / (1.1 * s)) * (0.3 + 0.55 * Math.pow(Math.max(0, Math.sin(a * 5 + seed)), 2));
-    let r = (1.12 - 0.4 * u) * s * (1 + flare) + (ridge - 0.5) * 0.11 * s + Math.sin(a * 2 + y * 0.9) * 0.05 * s;
+    const r = trunkRadius(a, y, u, s, seed, ridge);
     c.copy(barkB).lerp(barkA, Math.pow(ridge, 0.7));
     const m = Math.sin(a * 2.3 + seed) * Math.sin(y * 1.7 + a * 4) + (1 - y / 3) * 0.6;
     if (y < 3.5 && m > 0.55) c.lerp(moss, Math.min(1, (m - 0.55) * 2));
     if (hollow) {
-      for (const side of [0, Math.PI]) {
-        const da = Math.atan2(Math.sin(a - side), Math.cos(a - side));
-        const q = Math.hypot((da * s) / (0.68 * s), y / (1.95 * s));
-        if (q < 1) {
-          r *= 1 - 0.55 * THREE.MathUtils.smoothstep(1 - q, 0, 0.18);
-          c.lerp(dark, THREE.MathUtils.smoothstep(1 - q, 0, 0.14));
-        }
-      }
+      const q = Math.hypot((Math.sin(a) * r) / (ARCH_W * s), Math.max(0, y - 0.15) / (ARCH_H * s));
+      if (q < 1.35) c.lerp(dark, 1 - THREE.MathUtils.smoothstep(q, 1, 1.35));
     }
     pos.setXYZ(i, Math.sin(a) * r, y - 0.15, Math.cos(a) * r);
     c.toArray(col, i * 3);
   }
   g.setAttribute("color", new THREE.BufferAttribute(col, 3));
   g.computeVertexNormals();
-  return g;
+  if (!hollow) return g;
+  // вырезаем сквозную арку и достраиваем внутренний тоннель
+  const src = g.index!.array, keep: number[] = [];
+  for (let i = 0; i < src.length; i += 3) {
+    let cx = 0, cy = 0;
+    for (let k = 0; k < 3; k++) { cx += pos.getX(src[i + k]) / 3; cy += pos.getY(src[i + k]) / 3; }
+    if (Math.hypot(cx / (ARCH_W * s), Math.max(0, cy) / (ARCH_H * s)) >= 1) keep.push(src[i], src[i + 1], src[i + 2]);
+  }
+  g.setIndex(keep);
+  g.deleteAttribute("uv");
+  const tp: number[] = [], tc: number[] = [], ti: number[] = [];
+  const AS = 40, LS = 14, inner = new THREE.Color("#4a3120"), lip = new THREE.Color("#8a6440");
+  for (let i = 0; i <= AS; i++) {
+    const th = (i / AS) * Math.PI;
+    const x = Math.cos(th) * ARCH_W * s * 1.02, y = Math.sin(th) * ARCH_H * s * 1.02;
+    const u = THREE.MathUtils.clamp((y + 0.15) / h, 0, 1);
+    const end = (side: number) => {
+      let z = 0;
+      for (let k = 0; k < 4; k++) {
+        const a = Math.atan2(x, side * Math.max(0.1, z || s));
+        const rr = trunkRadius(a, y + 0.15, u, s, seed, 0.6);
+        z = Math.sqrt(Math.max(0.01, rr * rr - x * x));
+      }
+      return side * z;
+    };
+    const z0 = end(-1), z1 = end(1);
+    for (let j = 0; j <= LS; j++) {
+      const v = j / LS;
+      tp.push(x, y - 0.05, z0 + (z1 - z0) * v);
+      const edge = Math.pow(Math.abs(v * 2 - 1), 3);
+      c.copy(inner).lerp(lip, edge).multiplyScalar(0.8 + 0.35 * Math.abs(Math.sin(i * 1.7 + j * 0.3)));
+      tc.push(c.r, c.g, c.b);
+      if (i < AS && j < LS) {
+        const q = i * (LS + 1) + j, w = q + LS + 1;
+        ti.push(q, q + 1, w, w, q + 1, w + 1);
+      }
+    }
+  }
+  const tg = new THREE.BufferGeometry();
+  tg.setAttribute("position", new THREE.Float32BufferAttribute(tp, 3));
+  tg.setAttribute("color", new THREE.Float32BufferAttribute(tc, 3));
+  tg.setIndex(ti);
+  tg.computeVertexNormals();
+  return mergeGeometries([g, tg]);
+}
+
+/** полуширина и высота сквозного лаза в дупле (в долях масштаба) */
+export const ARCH_W = 0.68, ARCH_H = 1.85;
+
+function trunkRadius(a: number, y: number, u: number, s: number, seed: number, ridge: number) {
+  const flare = Math.exp(-y / (1.1 * s)) * (0.3 + 0.55 * Math.pow(Math.max(0, Math.sin(a * 5 + seed)), 2));
+  return (1.12 - 0.4 * u) * s * (1 + flare) + (ridge - 0.5) * 0.11 * s + Math.sin(a * 2 + y * 0.9) * 0.05 * s;
 }
 
 function rootsGeometry(s: number, x: number, z: number, hollow: boolean, seed: number) {
@@ -287,33 +338,26 @@ function rootsGeometry(s: number, x: number, z: number, hollow: boolean, seed: n
 
 let canopyCache: THREE.BufferGeometry | null = null;
 function canopyGeometry() {
-  if (canopyCache) return canopyCache;
-  const rand = rng(5);
-  const leaves: THREE.BufferGeometry[] = [];
-  const leaf = new THREE.OctahedronGeometry(1, 0);
-  leaf.scale(0.17, 0.035, 0.1);
-  const color = new THREE.Color(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
-  for (let i = 0; i < 520; i++) {
-    const v = new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).normalize().multiplyScalar(0.55 + rand() * 0.5);
-    const g = leaf.clone();
-    m.compose(v, q.setFromEuler(e.set(rand() * 2 - 1, rand() * 6.3, rand() * 2 - 1)), new THREE.Vector3(1, 1, 1));
-    g.applyMatrix4(m);
-    color.setHSL(0.25 + rand() * 0.07, 0.45, 0.17 + Math.max(0, v.y) * 0.17 + rand() * 0.06);
-    const col = new Float32Array(g.attributes.position.count * 3);
-    for (let k = 0; k < col.length; k += 3) color.toArray(col, k);
-    g.setAttribute("color", new THREE.BufferAttribute(col, 3));
-    leaves.push(g);
-  }
-  canopyCache = mergeGeometries(leaves);
-  return canopyCache;
+  return (canopyCache ??= leafClusterGeometry(5, 420, 0.14, "#2c4c19", "#789b34"));
+}
+
+/** мягкое смешение основания с землёй */
+function grounded(g: THREE.BufferGeometry, x: number, y: number, z: number, height: number) {
+  g.translate(x, y, z);
+  blendWithGround(g, height);
+  g.translate(-x, -y, -z);
+  return g;
 }
 
 export function Tree({ x, z, s, hollow }: { x: number; z: number; s: number; hollow: boolean }) {
   const y = groundHeight(x, z);
   const h = 13 * s;
   const seed = Math.abs(Math.round(x * 13 + z * 7)) + 1;
-  const trunk = useMemo(() => trunkGeometry(s, h, hollow, seed), [s, h, hollow, seed]);
-  const roots = useMemo(() => rootsGeometry(s, x, z, hollow, seed), [s, x, z, hollow, seed]);
+  const trunk = useMemo(() => grounded(trunkGeometry(s, h, hollow, seed), x, y, z, 0.7), [s, h, hollow, seed, x, y, z]);
+  const roots = useMemo(() => grounded(paint(rootsGeometry(s, x, z, hollow, seed), (px, py, pz, ny, c) => {
+    c.set("#4a3525").lerp(new THREE.Color("#6e5139"), Math.abs(Math.sin(px * 7 + pz * 5 + py * 3)));
+    if (ny > 0.75 && Math.sin(px * 2.1) * Math.sin(pz * 2.3) > 0.2) c.lerp(new THREE.Color("#55762c"), 0.7);
+  }), x, y, z, 0.45), [s, x, y, z, hollow, seed]);
   const canopy = useMemo(canopyGeometry, []);
   return (
     <group position={[x, y, z]}>
@@ -321,7 +365,7 @@ export function Tree({ x, z, s, hollow }: { x: number; z: number; s: number; hol
         <meshStandardMaterial vertexColors roughness={0.95} side={THREE.DoubleSide} />
       </mesh>
       <mesh geometry={roots} castShadow receiveShadow>
-        <meshStandardMaterial color="#56402f" roughness={1} />
+        <meshStandardMaterial vertexColors roughness={1} />
       </mesh>
       {[
         [0, h + 1.2 * s, 0, 3.6],
@@ -331,7 +375,7 @@ export function Tree({ x, z, s, hollow }: { x: number; z: number; s: number; hol
       ].map(([px, py, pz, r], i) => (
         <group key={i} position={[px, py, pz]}>
           <mesh geometry={canopy} scale={r * s} rotation={[0, i * 1.9, 0]} castShadow userData={{ noAO: true }}>
-            <meshStandardMaterial vertexColors roughness={0.85} />
+            <meshStandardMaterial vertexColors roughness={0.85} side={THREE.DoubleSide} />
           </mesh>
           <mesh scale={r * s * 0.62}>
             <icosahedronGeometry args={[1, 2]} />
