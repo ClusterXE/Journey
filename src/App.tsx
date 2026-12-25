@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { useGame } from "./game/store";
-import { World } from "./game/World";
+import { World } from "./game/WorldScene";
 import { Player } from "./game/Player";
 import { Predators } from "./game/Predators";
 import { NPCs } from "./game/NPCs";
