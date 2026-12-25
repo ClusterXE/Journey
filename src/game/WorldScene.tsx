@@ -17,7 +17,7 @@ import { Villagers } from "./Villagers";
 import { Secrets } from "./Secrets";
 import { Forest } from "./Forest";
 import { OldGrove } from "./OldGrove";
-import { Gorge } from "./Gorge";
+import { Gorge } from "./GorgeScene";
 import { fbm2 } from "./noise";
 import { refs, useGame } from "./store";
 
