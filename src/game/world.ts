@@ -68,6 +68,19 @@ function rawHeight(x: number, z: number): number {
   const streamD = streamDistance(x, z);
   h -= Math.exp(-(streamD * streamD) / 6) * 1.1;
 
+  // разнообразие рельефа
+  const hill = (cx: number, cz: number, r0: number, r1: number) => 1 - smoothstep(r0, r1, Math.hypot(x - cx, z - cz));
+  // скальное плато с уступом
+  h += hill(-60, -18, 12, 17) * 2 + hill(-62, -20, 5, 9) * 2.2;
+  // цветущая гряда и топь
+  h += hill(-58, 74, 3, 20) * 3.5;
+  h -= hill(58, 68, 6, 16) * 1.6;
+  // извилистый овраг на востоке
+  const gd = z + 8 - Math.sin(x * 0.09) * 6;
+  h -= Math.exp(-(gd * gd) / 9) * 2.4 * smoothstep(30, 42, x);
+  // кочки в стороне от троп
+  h += Math.max(0, fbm2(x * 0.3, z * 0.3) - 0.55) * 1.8 * smoothstep(2, 6, pathDistance(x, z));
+
   // гора на севере: растёт после z < -25, пик ~ +26
   const t = clamp((-z - 25) / 67, 0, 1);
   const mount = t * t * (3 - 2 * t) * 30;

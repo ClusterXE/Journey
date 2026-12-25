@@ -12,6 +12,8 @@ import { SurfaceActivities, CaveActivities } from "./Activities";
 import { SUN_DIR, SUN_COLOR, SUN_INTENSITY, FOG_COLOR } from "./gfx/env";
 import { worldRock, mergeGeometries, blendWithGround } from "./gfx/geometry";
 import { groundHeight, streamCenter, TREES, BURROW_PORTALS } from "./world";
+import { Biomes } from "./Biomes";
+import { Villagers } from "./Villagers";
 import { fbm2 } from "./noise";
 import { refs, useGame } from "./store";
 
@@ -317,6 +319,8 @@ export function World({ graphics }: { graphics: string }) {
         <Litter count={graphics === "low" ? 500 : graphics === "medium" ? 1300 : 3000} />
         {TREES.filter((t) => t.hero).map((t, i) => <Tree key={i} x={t.x} z={t.z} s={t.s} hollow={t.hollow} />)}
         <Flora graphics={graphics} />
+        <Biomes graphics={graphics} />
+        <Villagers />
         <Horizon graphics={graphics} />
         <Puddle graphics={graphics} />
         <Portals />
