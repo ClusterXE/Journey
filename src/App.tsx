@@ -8,6 +8,7 @@ import { Predators } from "./game/Predators";
 import { NPCs } from "./game/NPCs";
 import { HUD, Intro } from "./ui/HUD";
 import { IntroDirector } from "./game/Cutscene";
+import { GameMenu } from "./ui/GameMenu";
 import { PostFX } from "./game/PostFX";
 import { MainMenu, DeathScreen, VictoryScreen } from "./ui/Menus";
 import { groundHeight } from "./game/world";
@@ -44,12 +45,14 @@ function Scene() {
 export default function App() {
   const phase = useGame((s) => s.phase);
   const graphics = useGame((s) => s.graphics);
+  const paused = useGame((s) => s.menu !== null);
   const max = graphics === "low" ? 0.75 : graphics === "medium" ? 1 : graphics === "high" ? 1.35 : 2;
   const dpr = Math.min(max, window.devicePixelRatio || 1);
 
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-[#0c1626] font-sans select-none">
       <Canvas
+        frameloop={paused ? "demand" : "always"}
         shadows
         dpr={dpr}
         gl={{ antialias: graphics === "medium", powerPreference: "high-performance" }}
@@ -71,11 +74,7 @@ export default function App() {
       {phase === "dead" && <DeathScreen />}
       {phase === "victory" && <VictoryScreen />}
 
-      {phase === "playing" && (
-        <div className="pointer-events-none absolute bottom-2 left-3 z-10 text-[10px] font-semibold tracking-widest text-white/35 uppercase">
-          Rat Journey • Глава 1 • {graphics.toUpperCase()}
-        </div>
-      )}
+      {phase === "playing" && <GameMenu />}
     </div>
   );
 }

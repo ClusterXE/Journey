@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Heart, Zap, Footprints, EyeOff, ArrowBigUp, Cookie, Eye, TriangleAlert, Navigation, Volume2, VolumeX, CircleHelp } from "lucide-react";
+import { Heart, Footprints, EyeOff, ArrowBigUp, Cookie, Eye, TriangleAlert, Navigation, Volume2 } from "lucide-react";
 import { useGame, QUESTS, refs, objectiveFor } from "../game/store";
+import { MapView } from "./MiniMap";
 import { voiceBlip } from "../game/audio";
 import { INTRO } from "../game/cine";
 
@@ -64,7 +65,7 @@ function Compass() {
   const distObj = Math.hypot(obj.x - px, obj.z - pz);
   return (
     <div className="pointer-events-none relative mx-auto" style={{ width: W, maxWidth: "92vw" }}>
-      <div className="relative h-11 overflow-hidden rounded-full border border-white/20 bg-black/55 shadow-lg backdrop-blur-md">
+      <div className="relative h-11 overflow-hidden rounded-full bg-gradient-to-r from-transparent via-black/50 to-transparent">
         {/* риски */}
         <div className="absolute inset-0 opacity-30"
           style={{ backgroundImage: "repeating-linear-gradient(90deg, rgba(255,255,255,0.5) 0 1px, transparent 1px 12px)" }} />
@@ -227,9 +228,9 @@ function DialogueBox() {
             if (!done) finish();
             else advance();
           }}
-          className="w-full rounded-2xl border border-white/15 bg-[#14100c]/90 p-4 text-left shadow-2xl backdrop-blur-md transition hover:bg-[#1d1610]/95"
+          className="w-full rj rounded-[2rem] border border-[#f3ead2]/25 bg-black/65 px-8 py-4 text-center"
         >
-          <div className="mb-1 flex items-center gap-2">
+          <div className="mb-1 flex items-center justify-center gap-2">
             <span
               className="rounded-full px-3 py-1 text-xs font-black tracking-wide uppercase"
               style={{ background: isHero ? "#6e5c50" : dlg.npcColor, color: "#14100c" }}
@@ -238,7 +239,7 @@ function DialogueBox() {
             </span>
             {!done && <Volume2 className="h-3.5 w-3.5 animate-pulse text-white/50" />}
           </div>
-          <p className="min-h-[3rem] text-[15px] leading-relaxed text-amber-50 md:text-base">{shown}<span className="animate-pulse">▍</span></p>
+          <p className="min-h-[3rem] text-[15px] leading-relaxed text-amber-50 md:text-base">{shown}{done && <span className="block animate-bounce text-[#ffc247]">▼</span>}</p>
         </button>
       </div>
     </div>
@@ -284,6 +285,7 @@ export function HUD() {
   const stamina = useGame((s) => s.stamina);
   const sneaking = useGame((s) => s.sneaking);
   const sprinting = useGame((s) => s.sprinting);
+  const grounded = useGame((s) => s.grounded);
   const detection = useGame((s) => s.detection);
   const chased = useGame((s) => s.chased);
   const quest = useGame((s) => s.quest);
@@ -294,9 +296,7 @@ export function HUD() {
   const gnawing = useGame((s) => s.gnawing);
   const gnawProgress = useGame((s) => s.gnawProgress);
   const toast = useGame((s) => s.toast);
-  const muted = useGame((s) => s.muted);
   const set = useGame((s) => s.set);
-  const showHelp = useGame((s) => s.showHelp);
   const hearts = useGame((s) => s.hearts);
   const cinBar = useGame((s) => s.cinBar);
   const dialogue = useGame((s) => s.dialogue);
@@ -320,80 +320,44 @@ export function HUD() {
       <div className={`absolute top-0 right-0 left-0 bg-black transition-all duration-700 ${cinBar ? "h-[13vh]" : "h-0"}`} />
       <div className={`absolute right-0 bottom-0 left-0 bg-black transition-all duration-700 ${cinBar ? "h-[13vh]" : "h-0"}`} />
 
-      {/* верх: HUD — в диалоге только сердечки */}
-      <div className={`flex items-start justify-between gap-3 p-3 md:p-4 ${inDlg ? "pt-[14vh]" : ""}`}>
-        <div className="flex flex-col gap-2">
+      <div className={`flex items-start justify-between gap-3 p-4 ${inDlg ? "pt-[14vh]" : ""}`}>
+        <div className="flex w-52 flex-col gap-2">
           <Hearts />
           {!inDlg && (
             <>
-              {/* стамина + способности */}
-              <div className="w-52 rounded-xl border border-white/15 bg-black/55 p-2 backdrop-blur-md">
-                <div className="mb-1.5 flex items-center gap-1.5">
-                  <Zap className={`h-3.5 w-3.5 ${stamina < 25 ? "animate-pulse text-red-400" : "text-amber-300"}`} />
-                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-white/15">
-                    <div
-                      className={`h-full rounded-full transition-all ${stamina < 25 ? "bg-red-500" : sprinting ? "bg-amber-300" : "bg-emerald-400"}`}
-                      style={{ width: `${stamina}%` }}
-                    />
-                  </div>
-                  <span className="text-[10px] font-bold text-white/70">{Math.round(stamina)}</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <Ability icon={<Footprints className="h-3.5 w-3.5" />} active={sprinting} label="Shift-бег" />
-                  <Ability icon={<EyeOff className="h-3.5 w-3.5" />} active={sneaking} label="C-крад." />
-                  <Ability icon={<ArrowBigUp className="h-3.5 w-3.5" />} active={false} label="Space" />
-                  <Ability icon={<Cookie className="h-3.5 w-3.5" />} active={gnawing} label="F-грызть" />
-                  <div className="ml-auto flex items-center gap-1 text-[10px] font-bold text-amber-200">
-                    <Cookie className="h-3 w-3" /> {seeds}/{seedsTotal}
-                  </div>
-                </div>
+              <div className="flex gap-1.5">
+                <Ability icon={<Footprints className="h-3.5 w-3.5" />} active={sprinting} label="Shift — бег" />
+                <Ability icon={<EyeOff className="h-3.5 w-3.5" />} active={sneaking} label="C — крадучка" />
+                <Ability icon={<ArrowBigUp className="h-3.5 w-3.5" />} active={!grounded} label="Пробел — прыжок" />
+                <Ability icon={<Cookie className="h-3.5 w-3.5" />} active={gnawing} label="F — грызть" />
               </div>
-              {/* квест */}
-              <div className="w-64 max-w-[60vw] rounded-xl border border-amber-200/20 bg-black/55 p-2.5 backdrop-blur-md">
-                <div className="text-[10px] font-black tracking-widest text-amber-300/90 uppercase">Глава 1 • Задание {Math.min(quest + 1, 7)}/7</div>
-                <div className="text-sm font-bold text-white">{q.title}</div>
-                <div className="text-xs leading-snug text-white/70">{q.desc}</div>
+              <div className={`h-1.5 w-40 overflow-hidden rounded-full bg-black/50 transition-opacity duration-700 ${stamina >= 99 ? "opacity-0" : ""}`}>
+                <div className={`h-full ${stamina < 25 ? "animate-pulse bg-red-500" : "bg-lime-300"}`} style={{ width: `${stamina}%` }} />
               </div>
             </>
           )}
         </div>
-
         {!inDlg && <Compass />}
-
         {!inDlg && (
-          <div className="flex w-40 flex-col items-end gap-2">
-            <div className="pointer-events-auto flex gap-1.5">
-              <button onClick={() => set({ muted: !muted })} className="rounded-full border border-white/20 bg-black/55 p-2 text-white/80 backdrop-blur hover:bg-black/80">
-                {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-              </button>
-              <button onClick={() => set({ showHelp: !showHelp })} className="rounded-full border border-white/20 bg-black/55 p-2 text-white/80 backdrop-blur hover:bg-black/80">
-                <CircleHelp className="h-4 w-4" />
-              </button>
-            </div>
-            {/* детект */}
-            <div className={`flex items-center gap-2 rounded-full border px-3 py-1.5 backdrop-blur transition-all ${chased ? "animate-pulse border-red-500 bg-red-950/80" : detection > 5 ? "border-amber-300/50 bg-black/60" : "border-white/10 bg-black/40 opacity-60"}`}>
-              <Eye className={`h-4 w-4 ${chased ? "text-red-400" : "text-amber-200"}`} />
-              <div className="h-1.5 w-16 overflow-hidden rounded-full bg-white/15">
-                <div className={`h-full ${chased ? "bg-red-500" : "bg-amber-300"}`} style={{ width: `${Math.min(100, detection)}%` }} />
-              </div>
-            </div>
-            {chased && <div className="animate-pulse rounded-lg bg-red-600 px-3 py-1 text-xs font-black tracking-widest text-white uppercase">Заметили! Беги!</div>}
-            {sneaking && !chased && <div className="rounded-lg border border-emerald-300/30 bg-emerald-950/70 px-3 py-1 text-[11px] font-bold text-emerald-200">Скрытность • тебя почти не видно</div>}
-            {showHelp && (
-              <div className="rounded-xl border border-white/15 bg-black/70 p-2.5 text-[11px] leading-relaxed text-white/80 backdrop-blur">
-                <b className="text-amber-200">WASD / стрелки</b> — движение<br />
-                <b className="text-amber-200">Мышь</b> — камера (без инверсии)<br />
-                <b className="text-amber-200">Space</b> — прыжок<br />
-                <b className="text-amber-200">Shift</b> — бег на четырёх лапах<br />
-                <b className="text-amber-200">C / Ctrl</b> — украдка<br />
-                <b className="text-amber-200">E / Enter / ЛКМ</b> — говорить/брать<br />
-                <b className="text-amber-200">F / G / ЛКМ (держать)</b> — грызть<br />
-                <span className="text-white/50">Работает на RU и EN раскладке</span>
-              </div>
-            )}
+          <div className="rj flex w-52 justify-end gap-2 text-white">
+            <div className="rj-slot flex h-12 items-center gap-1 px-3 text-lg">🌰 {seeds}/{seedsTotal}</div>
+            <button onClick={() => set({ menu: 0 })} className="rj-slot pointer-events-auto h-12 px-3">☰ Tab</button>
           </div>
         )}
       </div>
+      {!inDlg && <QuestBanner key={quest} title={q.title} />}
+      {!inDlg && (
+        <div className="rj absolute right-4 bottom-4 hidden flex-col items-center gap-2 text-white md:flex">
+          <div className={`flex items-center gap-2 ${chased ? "animate-pulse text-red-400" : detection > 5 ? "text-amber-200" : "opacity-60"}`}>
+            <Eye className="h-5 w-5" />
+            <div className="h-1.5 w-20 overflow-hidden rounded-full bg-black/60">
+              <div className="h-full bg-current" style={{ width: `${Math.min(100, detection)}%` }} />
+            </div>
+          </div>
+          <div className={`h-40 w-40 overflow-hidden rounded-full border-2 shadow-xl ${chased ? "border-red-500" : "border-[#f3ead2]/70"}`}><MapView /></div>
+          <div className="text-xs"><kbd className="rj-key">M</kbd> карта</div>
+        </div>
+      )}
 
       <div className="flex-1" />
 
@@ -446,9 +410,15 @@ export function HUD() {
   );
 }
 
+function QuestBanner({ title }: { title: string }) {
+  return (
+    <div className="rj rj-banner mx-auto mt-3 border-y border-[#ffc247]/60 bg-gradient-to-r from-transparent via-black/60 to-transparent px-16 py-2 text-2xl text-[#f3ead2]">{title}</div>
+  );
+}
+
 function Ability({ icon, active, label }: { icon: React.ReactNode; active: boolean; label: string }) {
   return (
-    <div title={label} className={`flex h-7 w-7 items-center justify-center rounded-lg border transition-all ${active ? "border-amber-300 bg-amber-300 text-black shadow-[0_0_10px_rgba(252,211,77,0.7)]" : "border-white/15 bg-white/5 text-white/60"}`}>
+    <div title={label} className={`flex h-7 w-7 items-center justify-center rounded-full border transition-all ${active ? "border-amber-300 bg-amber-300 text-black shadow-[0_0_10px_rgba(252,211,77,0.7)]" : "border-white/15 bg-white/5 text-white/60"}`}>
       {icon}
     </div>
   );

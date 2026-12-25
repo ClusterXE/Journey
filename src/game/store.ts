@@ -50,6 +50,7 @@ interface GameState {
   timePlayed: number;
   muted: boolean;
   showHelp: boolean;
+  menu: number | null; // вкладка меню паузы
   cinBar: boolean; // cinematic bars
   introLine: number;
 
@@ -93,6 +94,7 @@ export const useGame = create<GameState>((set, get) => ({
   timePlayed: 0,
   muted: false,
   showHelp: true,
+  menu: null,
   cinBar: false,
   introLine: 0,
 

@@ -1,3 +1,4 @@
+@import url("https://fonts.googleapis.com/css2?family=Philosopher:wght@400;700&display=swap");
 @import "tailwindcss";
 
 html, body, #root {
@@ -30,3 +31,11 @@ canvas {
 @keyframes intro-title { 0% { opacity: 0; } 20%, 75% { opacity: 1; } 100% { opacity: 0; } }
 .intro-fade { animation: intro-fade 2.2s ease-out forwards; }
 .intro-title { animation: intro-title 11s ease forwards; }
+
+/* интерфейс Rat Journey */
+.rj { font-family: "Philosopher", Georgia, serif; }
+.rj-slot { border: 1px solid rgb(243 234 210 / 0.22); border-radius: 6px; background: rgb(0 0 0 / 0.45); }
+.rj-on { border-color: #ffc247; box-shadow: 0 0 0 2px #ffc247, inset 0 0 18px rgb(255 194 71 / 0.35); }
+.rj-key { display: inline-block; min-width: 1.6em; padding: 0 .4em; border-radius: 99px; background: #f3ead2; color: #1b2416; text-align: center; font-weight: 700; }
+@keyframes rj-banner { 0%, 100% { opacity: 0; } 12%, 80% { opacity: 1; } }
+.rj-banner { animation: rj-banner 4.5s ease both; }

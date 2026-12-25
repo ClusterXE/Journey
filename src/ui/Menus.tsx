@@ -47,12 +47,12 @@ export function MainMenu() {
   const graphics = useGame((s) => s.graphics);
   const set = useGame((s) => s.set);
   return (
-    <div className="absolute inset-0 z-20 overflow-y-auto bg-gradient-to-b from-[#0c1626]/95 via-[#14231a]/95 to-[#0c100c]/98 backdrop-blur-sm">
-      <div className="mx-auto flex min-h-full max-w-4xl flex-col items-center justify-center px-4 py-10 text-center">
+    <div className="absolute inset-0 z-20 overflow-y-auto rj bg-gradient-to-r from-black/85 via-black/50 to-transparent">
+      <div className="flex min-h-full max-w-2xl flex-col justify-center px-8 py-10 text-left">
         <div className="mb-2 flex items-center gap-2 rounded-full border border-amber-200/30 bg-amber-300/10 px-4 py-1 text-xs font-bold tracking-widest text-amber-200 uppercase">
           <Mountain className="h-3.5 w-3.5" /> 3D adventure • симулятор мыши • Глава 1: Лес
         </div>
-        <h1 className="text-6xl font-black tracking-tight text-white drop-shadow-2xl md:text-8xl">
+        <h1 className="text-6xl text-[#f3ead2] drop-shadow-2xl md:text-8xl">
           RAT <span className="bg-gradient-to-r from-amber-200 via-orange-300 to-amber-400 bg-clip-text text-transparent">JOURNEY</span>
         </h1>
         <p className="mt-2 text-sm font-semibold tracking-[0.3em] text-white/50 uppercase">Крысиная одиссея к Тёплому Городу</p>
