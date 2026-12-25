@@ -1,0 +1,47 @@
+// Мини-игра «Догонялки Пима»: запомни и повтори путь
+import { useEffect, useState } from "react";
+import { useGame } from "../game/store";
+
+const DIRS = ["←", "↑", "→", "↓"];
+const KEYS: Record<string, number> = { ArrowLeft: 0, KeyA: 0, ArrowUp: 1, KeyW: 1, ArrowRight: 2, KeyD: 2, ArrowDown: 3, KeyS: 3 };
+const make = (n: number) => Array.from({ length: n }, () => Math.floor(Math.random() * 4));
+
+export function PimGame() {
+  const set = useGame((s) => s.set);
+  const [seq, setSeq] = useState(() => make(3));
+  const [show, setShow] = useState(0);
+  const [at, setAt] = useState(0);
+  const [msg, setMsg] = useState("Запоминай!");
+  const watching = show <= seq.length;
+  useEffect(() => {
+    if (!watching) return;
+    const t = setTimeout(() => setShow(show + 1), 700);
+    return () => clearTimeout(t);
+  }, [show, watching]);
+  const round = (len: number, text: string) => { setSeq(make(len)); setShow(0); setAt(0); setMsg(text); };
+  const press = (d: number) => {
+    if (watching) return;
+    if (d !== seq[at]) return round(3, "Пим тебя перехитрил! Ещё раз.");
+    if (at + 1 < seq.length) return setAt(at + 1);
+    if (seq.length < 5) return round(seq.length + 1, "Верно! Дальше длиннее.");
+    set({ mini: false, hearts: 12, toast: "Ты обогнал Пима! Здоровье восстановлено" });
+  };
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      e.stopPropagation(); e.preventDefault();
+      if (e.code === "Escape") set({ mini: false });
+      else if (e.code in KEYS && !e.repeat) press(KEYS[e.code]);
+    };
+    window.addEventListener("keydown", h, true);
+    return () => window.removeEventListener("keydown", h, true);
+  });
+  return (
+    <div className="rj absolute inset-0 z-40 flex flex-col items-center justify-center gap-5 bg-black/75 text-[#f3ead2]">
+      <p className="text-2xl">{watching ? msg : `Повтори: ${at}/${seq.length}`}</p>
+      <div className="flex gap-3">
+        {DIRS.map((d, i) => <button key={d} onClick={() => press(i)} className={`rj-slot h-20 w-20 text-4xl ${watching && seq[show - 1] === i ? "rj-pick" : ""}`}>{d}</button>)}
+      </div>
+      <button onClick={() => set({ mini: false })}><kbd className="rj-key">Esc</kbd> Хватит</button>
+    </div>
+  );
+}

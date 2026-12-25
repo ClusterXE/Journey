@@ -7,6 +7,7 @@ import type { Emote } from "./models/ratRig";
 
 /** dist — расстояние между собеседниками, head — высота морды собеседника */
 const ACTORS: Record<string, { dist: number; head: number }> = {
+  villager: { dist: 1.9, head: 0.8 },
   elder: { dist: 2.2, head: 1.02 },
   mila: { dist: 2.0, head: 0.85 },
   frog: { dist: 2.3, head: 0.65 },

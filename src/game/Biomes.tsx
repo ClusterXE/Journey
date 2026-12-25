@@ -35,6 +35,19 @@ export function Biomes({ graphics }: { graphics: string }) {
     <group>
       {/* «хлебные крошки»: светлые цветы ведут по главной тропе */}
       {[24, 14, 4, -8, -30, -44, -58, -72].map((z, i) => <Patch key={z} x={i % 2 ? 2 : -2} z={z} r={0.8} n={7} size={0.8} lift={0.3} seed={50 + i} color="#ffe9a0"><icosahedronGeometry args={[0.13, 0]} /></Patch>)}
+      {/* подлесок: кусты, папоротник, валежник, мухоморы */}
+      {Array.from({ length: 22 }, (_, i) => {
+        const x = ((i * 47) % 130) - 65 + (i % 3) * 3, z = ((i * 71) % 135) - 55;
+        if (Math.abs(x) < 9) return null;
+        return (
+          <group key={"u" + i}>
+            {i % 3 === 0 && <Patch x={x} z={z} r={4} n={c(14)} size={0.8} lift={0.5} seed={100 + i} color="#3f6b2a"><icosahedronGeometry args={[0.8, 1]} /></Patch>}
+            {i % 3 === 1 && <Patch x={x} z={z} r={5} n={c(60)} size={1.1} lift={0.45} seed={100 + i} color="#5d8a34"><coneGeometry args={[0.35, 1, 5, 1, true]} /></Patch>}
+            {i % 3 === 2 && <Patch x={x} z={z} r={4} n={c(12)} size={0.9} lift={0.3} seed={100 + i} color="#b4472f"><sphereGeometry args={[0.28, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2]} /></Patch>}
+            <Patch x={x + 3} z={z - 2} r={4} n={c(10)} size={1} lift={0.08} seed={200 + i} color="#6b4a30"><boxGeometry args={[1.4, 0.09, 0.1]} /></Patch>
+          </group>
+        );
+      })}
       {/* топь: камыш и рогоз */}
       <Patch x={58} z={68} r={11} n={c(260)} size={1.6} lift={0.5} seed={11} color="#6f8a3a"><cylinderGeometry args={[0.015, 0.04, 1, 5]} /></Patch>
       <Patch x={58} z={68} r={10} n={c(60)} size={1.6} lift={0.95} seed={12} color="#5a3b22"><capsuleGeometry args={[0.05, 0.16, 3, 8]} /></Patch>

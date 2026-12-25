@@ -1,3 +1,4 @@
+import { storyDialogue, villagerDialogue, live, LOOT } from "./extras";
 import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
@@ -5,7 +6,6 @@ import { refs, useGame, objectiveFor } from "./store";
 import { groundHeight, BURROW_PORTALS, GNAW_SPOTS, SEEDS, ITEMS, NPC_SPOTS, PLACES, RACE_POINTS, RACE_LIMIT, POND, grassDensity, streamDistance } from "./world";
 import { caveFloor as burrowFloor, caveSdf, LAKE } from "./cave";
 import { collide, collideCave, cameraFreeFraction } from "./collision";
-import { DIALOGUES } from "./dialogues";
 import { playStep, playJump, playGnaw, playPickup, playQuest, playHurt } from "./audio";
 import { RatModel } from "./RatModel";
 import { beginStage, dialogueCamera, setFov, stage } from "./cine";
@@ -310,8 +310,13 @@ export function Player({ furLevel }: { furLevel: string }) {
     }
     // лужица в гроте — попить воды (стамина + капля здоровья)
     if (p.underground) consider("drink", "puddle", LAKE.x, 0, LAKE.z, "Попить из подземного озера", LAKE.r + 1);
-    const peakD = Math.hypot(p.x - 0, p.z + 92);
-    if (!p.underground && peakD < 6 && st.quest >= 5) consider("peak", "peak", 0, 0, -92, "Осмотреться", 5);
+    const peakD = Math.hypot(p.x - 0, p.z + 61);
+    if (!p.underground) {
+      for (const [n, f] of Object.entries(live.folk)) consider("folk", n, f.x, groundHeight(f.x, f.z), f.z, `Поговорить: ${n}`, 2.2);
+      for (const l of LOOT) if (!st.flags[l.id]) consider("loot", l.id, l.x, groundHeight(l.x, l.z), l.z, `Взять ${l.name}`, 2.2);
+      live.moles.forEach((m, i) => m.up && consider("mole", String(i), m.x, groundHeight(m.x, m.z), m.z, "Поймать крота", 2));
+    }
+    if (!p.underground && peakD < 6 && st.quest >= 5) consider("peak", "peak", 0, groundHeight(0, -61), -61, "Осмотреться", 5);
     const cur: Interact | null = holder.best;
     refs.interact = cur as any;
 
@@ -323,11 +328,25 @@ export function Player({ furLevel }: { furLevel: string }) {
           if (key === "squirrel") key = st.flags.squirrelDone ? "squirrelAfter" : st.flags.metSquirrel && st.acorns >= 8 ? "squirrelReward" : "squirrel";
           if (key === "hedgehog") key = st.flags.hedgehogDone ? "hedgehogAfter" : st.flags.metHedgehog && st.crystals >= 5 ? "hedgehogReward" : "hedgehog";
           if (key === "snail") st.addFlag("metSnail");
-          const dlg = (DIALOGUES as any)[key];
+          const dlg = storyDialogue(key, cur.id, st.flags);
           if (dlg) {
             if (cur.id === "mila" && st.quest < 2) st.set({ toast: "Сначала прогрызи завал в норе — иначе Мила не поверит" });
             else st.startDialogue({ ...dlg, index: 0 });
           }
+        } else if (cur.kind === "folk") {
+          const f = live.folk[cur.id];
+          st.startDialogue({ ...villagerDialogue(cur.id, f.x, f.z, st.flags), index: 0 });
+        } else if (cur.kind === "loot") {
+          const flags = { ...st.flags, [cur.id]: true };
+          playPickup();
+          st.set({ flags, toast: "Находка спрятана в суму" });
+          if (cur.id.startsWith("page") && flags.page1 && flags.page2 && flags.page3) st.set({ scene: "stash" });
+        } else if (cur.kind === "mole") {
+          const flags = { ...st.flags, [`mole${cur.id}`]: true };
+          const n = [0, 1, 2].filter((i) => flags[`mole${i}`]).length;
+          playPickup();
+          st.set({ flags, toast: `Кротёнок пойман: ${n}/3` });
+          if (n === 3) st.set({ hearts: 12, toast: "Все кротята дома! Здоровье восстановлено" });
         } else if (cur.kind === "seed") {
           refs.collectedSeeds.add(cur.id);
           st.addSeed(); playPickup(); st.heal(2);
@@ -346,7 +365,7 @@ export function Player({ furLevel }: { furLevel: string }) {
           camSnap.current = true;
           st.set({ toast: "Ты выбрался на поверхность. Пригнись — лес следит!" });
         } else if (cur.kind === "peak") {
-          const dlg = (DIALOGUES as any)["peak"];
+          const dlg = storyDialogue("peak", "peak", st.flags)!;
           st.startDialogue({ ...dlg, index: 0 });
         } else if (cur.kind === "berry") {
           refs.berryReady[cur.id] = refs.time + 45;
@@ -511,7 +530,7 @@ export function Player({ furLevel }: { furLevel: string }) {
       }
     }
 
-    if (st.flags["sawCity"] && st.phase === "playing") st.set({ phase: "victory" });
+    if (st.flags.sawCity && !st.flags.ending) st.set({ scene: "ending", flags: { ...st.flags, ending: true } });
 
     if (group.current) {
       group.current.position.set(p.x, p.y, p.z);

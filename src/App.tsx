@@ -1,3 +1,5 @@
+import { Tale } from "./ui/Tale";
+import { PimGame } from "./ui/PimGame";
 import { Suspense } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import * as THREE from "three";
@@ -71,10 +73,16 @@ function Scene() {
   );
 }
 
+function Overlays() {
+  const scene = useGame((s) => s.scene);
+  const mini = useGame((s) => s.mini);
+  return scene ? <Tale key={scene} scene={scene} /> : mini ? <PimGame /> : null;
+}
+
 export default function App() {
   const phase = useGame((s) => s.phase);
   const graphics = useGame((s) => s.graphics);
-  const paused = useGame((s) => s.menu !== null);
+  const paused = useGame((s) => s.menu !== null || s.mini || s.scene !== null);
   const max = graphics === "low" ? 0.75 : graphics === "medium" ? 1 : graphics === "high" ? 1.35 : 1.5;
   const dpr = Math.min(max, window.devicePixelRatio || 1);
 
@@ -105,6 +113,7 @@ export default function App() {
       {phase === "victory" && <VictoryScreen />}
 
       {phase === "playing" && <GameMenu />}
+      {phase === "playing" && <Overlays />}
     </div>
   );
 }

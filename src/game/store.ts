@@ -8,6 +8,7 @@ export interface DialogueLine {
   speaker: "hero" | "npc";
   text: string;
   emote?: Emote; // жест говорящего
+  choices?: [say: string, reply: string][];
   react?: Emote; // реакция слушающего крысёнка
 }
 
@@ -74,6 +75,9 @@ interface GameState {
   heal: (halves: number) => void;
   startDialogue: (d: DialogueState) => void;
   advanceDialogue: () => void;
+  chooseLine: (i: number) => void;
+  scene: string | null; // рисованная вставка
+  mini: boolean;
   setQuest: (q: number) => void;
   addFlag: (f: string) => void;
   addSeed: () => void;
@@ -140,6 +144,16 @@ export const useGame = create<GameState>((set, get) => ({
   },
   heal: (halves) => set({ hearts: Math.min(12, get().hearts + halves) }),
   startDialogue: (d) => set({ dialogue: { ...d, index: 0 }, cinBar: true, prompt: null }),
+  scene: null,
+  mini: false,
+  chooseLine: (i) => {
+    const d = get().dialogue;
+    const c = d?.lines[d.index].choices?.[i];
+    if (!d || !c) return;
+    const lines = [...d.lines];
+    lines.splice(d.index, 1, { speaker: "hero", text: c[0], emote: "nod" }, { speaker: "npc", text: c[1], emote: "explain" });
+    set({ dialogue: { ...d, lines } });
+  },
   advanceDialogue: () => {
     const d = get().dialogue;
     if (!d) return;
@@ -160,6 +174,8 @@ export const useGame = create<GameState>((set, get) => ({
       if (d.onDone === "metMila" && quest === 2) quest = 3;
       if (d.onDone === "metFrog") quest = Math.max(quest, 4);
       if (d.onDone === "metSparrow" && quest < 5) quest = 5;
+      if (d.onDone === "playPim") set({ mini: true });
+      if (d.onDone?.startsWith("done_")) set({ hearts: 12, stamina: 100, toast: "Задание выполнено: здоровье восстановлено" });
       set({ dialogue: null, cinBar: false, flags, quest });
       refs.talking = null;
     }
@@ -222,8 +238,8 @@ export const QUESTS = [
   { title: "Найди Милу", desc: "Полевая мышь Мила прячется у полого ствола в лесу." },
   { title: "Собери 3 семечка", desc: "Семечки светятся золотом. E — подобрать. Осторожно: лисы!" },
   { title: "Перейди ручей", desc: "У ручья живёт лягушка Ква. Поговори с ней — подскажет брод." },
-  { title: "Поднимись к пику", desc: "Воробей у тропы укажет путь. Иди на север, к свету города." },
-  { title: "Пик горы", desc: "Ты у цели! Выйди на смотровую площадку." },
+  { title: "Дойди до подножия", desc: "Воробей у тропы укажет путь. Горы ждут на севере." },
+  { title: "Порог гор", desc: "Осмотрись у конца тропы. Дальше — вторая глава." },
 ];
 
 export function objectiveFor(quest: number): { x: number; z: number; label: string } {
@@ -234,7 +250,7 @@ export function objectiveFor(quest: number): { x: number; z: number; label: stri
     case 3: return { x: 12, z: 10, label: "Семечки" };
     case 4: return { x: -13, z: -19, label: "Лягушка Ква" };
     case 5: return { x: 3, z: -48.5, label: "Воробей" };
-    default: return { x: 0, z: -92, label: "Пик горы" };
+    default: return { x: 0, z: -61, label: "Пик горы" };
   }
 }
 

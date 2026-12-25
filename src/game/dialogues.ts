@@ -8,9 +8,9 @@ export const DIALOGUES: Record<string, Omit<DialogueState, "index">> = {
     onDone: "metElder",
     lines: [
       { speaker: "npc", text: "О… ещё один шустрый нос. Ты ведь Шустрик, да? Внук Полевой?", emote: "explain" },
-      { speaker: "hero", text: "Да, дедушка Мых! Мне снится один и тот же сон — пик горы и за ним… огни. Целый город!", emote: "excited" },
-      { speaker: "npc", text: "Тёплый Город. Я видел его мальцом, до больших пожаров. Там зерно само падает с неба, а коты — ленивые и сытые.", emote: "think" },
-      { speaker: "hero", text: "Значит, он настоящий! Я дойду туда. Через лес, через ручей — до самого пика!", emote: "determined" },
+      { speaker: "hero", text: "Да, дедушка Мых! Мне снится один и тот же сон — горы на севере. Будто они меня зовут!", emote: "excited" },
+      { speaker: "npc", text: "Горы… Отец твой тоже о них мечтал. За один день туда не ходят, малыш.", emote: "think" },
+      { speaker: "hero", text: "Тогда для начала дойду до подножия. Через лес и ручей!", emote: "determined" },
       { speaker: "npc", text: "Лес теперь опасен. Рыжий Ужас — лис — рыщет у троп. Двигайся УКРАДКОЙ на [C], прячься в ГУСТОЙ ТРАВЕ.", emote: "fear", react: "fear" },
       { speaker: "npc", text: "Сначала спустись в нашу нору. Там завал из веток — ПЕРЕГРЫЗИ его, удерживая [F]. Я буду ждать твоего возвращения… с вершины.", emote: "point", react: "determined" },
       { speaker: "hero", text: "Обещаю! Увидишь огни города моими глазами, дедушка.", emote: "wave" },
@@ -53,8 +53,8 @@ export const DIALOGUES: Record<string, Omit<DialogueState, "index">> = {
       { speaker: "hero", text: "Дядюшка Ква! Мне нужно на ту сторону. Вода быстрая, а плаваю я… как камень.", emote: "sad" },
       { speaker: "npc", text: "Ква. Камни тоже умеют переходить ручей — по моим кувшинкам. Прыгай с листа на лист: [Space] — твой лучший друг.", emote: "point" },
       { speaker: "npc", text: "Осторожно со змеей Шипой — она греется у южного берега. Услышишь шипение — БЕГИ, не крадись. Она бьёт почти насмерть.", emote: "fear", react: "fear" },
-      { speaker: "hero", text: "А что там, за ручьём? Правда, что с горы виден город?", emote: "think" },
-      { speaker: "npc", text: "В ясную ночь — да. Тысяча тёплых огней. Иди, малыш. Ручей пропустит смелых. Ква!", emote: "wave" },
+      { speaker: "hero", text: "А что там, за ручьём?", emote: "think" },
+      { speaker: "npc", text: "Скалы и начало дороги в горы. Иди, малыш. Ручей пропустит смелых. Ква!", emote: "wave" },
     ],
   },
   sparrow: {
@@ -64,8 +64,8 @@ export const DIALOGUES: Record<string, Omit<DialogueState, "index">> = {
     onDone: "metSparrow",
     lines: [
       { speaker: "npc", text: "Чик-чирик! Смотри-ка, крысёнок альпинист! Ты хоть знаешь, куда лезешь?", emote: "excited" },
-      { speaker: "hero", text: "На пик! За ним — Тёплый Город. Ты летал там? Он настоящий?", emote: "lookFar" },
-      { speaker: "npc", text: "Настоящий-преНастоящий! Я клевал там булку размером с меня! Огни, тепло, никакой Рыжей беды.", emote: "excited", react: "excited" },
+      { speaker: "hero", text: "К горам! Ты летал там?", emote: "lookFar" },
+      { speaker: "npc", text: "Долетал до первых скал! Там холодно и ветер сдувает даже мысли.", emote: "excited", react: "excited" },
       { speaker: "npc", text: "Слушай Чика: тропа вьётся ЗМЕЙКОЙ — не лезь в лоб, береги стамину. На круче прыгай и беги.", emote: "explain" },
       { speaker: "hero", text: "А сова? Она же хозяйка неба…", emote: "fear" },
       { speaker: "npc", text: "Ночью — да. Днём она спит, но её тень всё равно скользит. Если услышишь клёкот — прячься под корни! Чик!", emote: "explain" },
@@ -73,14 +73,12 @@ export const DIALOGUES: Record<string, Omit<DialogueState, "index">> = {
   },
   peak: {
     npcId: "peak",
-    npcName: "Голос горы",
+    npcName: "Шустрик",
     npcColor: "#cfe8ff",
     onDone: "sawCity",
     lines: [
-      { speaker: "hero", text: "…Я… дошёл. Лапы дрожат. Ветер пахнет… хлебом? И дымом. И… теплом.", emote: "sad" },
-      { speaker: "npc", text: "Смотри, маленький путник. Тысяча огней. Это Тёплый Город. Он ждал именно тебя.", emote: "lookFar", react: "lookFar" },
-      { speaker: "hero", text: "Дедушка… Мила… Ква… Видите? Я вижу его! Значит, сказка — правда!", emote: "excited" },
-      { speaker: "npc", text: "Спускайся и расскажи всем. Дорога делает нас большими, даже если мы — всего лишь мыши.", emote: "determined", react: "nod" },
+      { speaker: "hero", text: "Вот они. Отсюда горы не кажутся картинкой. Они огромные.", emote: "lookFar" },
+      { speaker: "hero", text: "Без припасов и друзей туда нельзя. Но теперь я знаю дорогу.", emote: "determined" },
     ],
   },
   squirrel: {

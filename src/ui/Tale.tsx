@@ -49,20 +49,34 @@ function Prop({ kind }: { kind: Page["prop"] }) {
     : <path key={n} d={`M${230 + n * 22} 370 q-18 -40 6 -75 q20 35 -6 75`} fill="#4f7a32" />)}</>;
 }
 
-export function Tale() {
+const SCENES: Record<string, Page[]> = {
+  stash: [
+    { title: "Почерк отца", text: "«Если читаешь это — значит, ты нашёл все три. Я не дошёл до гор. Может, дойдёшь ты».", sky: "#d9b06c", actors: [[330, 320, 1, KID]], prop: "seeds" },
+    { title: "Карта", text: "На обороте — тропа через перевал и пометка: «Не ходи один».", sky: "#8fa9c4", actors: [[300, 320, 1, KID], [520, 320, 1.1, OLD, -1]], prop: "heart" },
+  ],
+  ending: [
+    { title: "У подножия", text: "Горы стояли так близко, что закрывали полнеба.", sky: "#b9d9cf", actors: [[380, 330, 0.8, KID]] },
+    { title: "Конец первой главы", text: "Домой Шустрик шёл уже не тем, кто смотрел в лужу. Впереди сборы, друзья и перевал.", sky: "#6f6a8c", actors: [[240, 325, 1, OLD], [400, 340, 0.7, KID], [560, 325, 0.9, MOM, -1]], prop: "moon" },
+  ],
+};
+
+export function Tale({ scene }: { scene?: string }) {
   const set = useGame((s) => s.set);
+  const pages = scene ? SCENES[scene] : PAGES;
+  const end = () => set(scene ? { scene: null } : { tale: false });
   const [n, setN] = useState(0);
-  const page = PAGES[n];
-  const next = () => (n < PAGES.length - 1 ? setN(n + 1) : set({ tale: false }));
+  const page = pages[n];
+  const next = () => (n < pages.length - 1 ? setN(n + 1) : end());
   useEffect(() => {
     const t = setTimeout(next, 9000);
     const h = (e: KeyboardEvent) => {
+      e.stopPropagation();
       if (e.repeat) return;
-      if (e.code === "Escape" || e.code === "KeyQ") set({ tale: false });
+      if (e.code === "Escape" || e.code === "KeyQ") end();
       else if (["Space", "Enter", "KeyE"].includes(e.code)) { e.preventDefault(); next(); }
     };
-    window.addEventListener("keydown", h);
-    return () => { clearTimeout(t); window.removeEventListener("keydown", h); };
+    window.addEventListener("keydown", h, true);
+    return () => { clearTimeout(t); window.removeEventListener("keydown", h, true); };
   });
   return (
     <div className="rj absolute inset-0 z-40 flex flex-col items-center justify-center gap-4 bg-[#1a140d] p-4 text-[#f3ead2]" onClick={next}>

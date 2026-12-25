@@ -3,11 +3,11 @@ import { fbm2, rng } from "./noise";
 
 export const WORLD = {
   size: 240,
-  peak: { x: 0, z: -92 },
+  peak: { x: 0, z: -150 },
   spawn: { x: 0, z: 34 },
   cityPos: { x: 0, z: -165 },
   /** игровая область поверхности */
-  bounds: { x0: -78, x1: 78, z0: -106, z1: 90 },
+  bounds: { x0: -78, x1: 78, z0: -64, z1: 90 },
 };
 
 export function clamp(v: number, a: number, b: number) {
@@ -71,6 +71,7 @@ function rawHeight(x: number, z: number): number {
   // разнообразие рельефа
   const hill = (cx: number, cz: number, r0: number, r1: number) => 1 - smoothstep(r0, r1, Math.hypot(x - cx, z - cz));
   h += (hill(-13, -38, 2, 10) + hill(13, -38, 2, 10)) * 3.2; // холмы-кулисы: кадр на пик
+  h += hill(24, 46, 2, 9) * 2.2 + hill(-22, -4, 2, 10) * 2.5; // лесные пригорки
   // скальное плато с уступом
   h += hill(-60, -18, 12, 17) * 2 + hill(-62, -20, 5, 9) * 2.2;
   // цветущая гряда и топь
@@ -83,8 +84,8 @@ function rawHeight(x: number, z: number): number {
   h += Math.max(0, fbm2(x * 0.3, z * 0.3) - 0.55) * 1.8 * smoothstep(2, 6, pathDistance(x, z));
 
   // гора на севере: растёт после z < -25, пик ~ +26
-  const t = clamp((-z - 25) / 67, 0, 1);
-  const mount = t * t * (3 - 2 * t) * 30;
+  const t = clamp((-z - 68) / 80, 0, 1); // горы — далёкий задник
+  const mount = t * t * (3 - 2 * t) * 46;
   const radial = Math.exp(-(x * x) / 900) * 0.35 + 0.65;
   const side = 1 - 0.55 * smoothstep(60, 190, Math.abs(x));
   h += mount * (0.55 + 0.45 * radial) * side;
@@ -103,10 +104,6 @@ function rawHeight(x: number, z: number): number {
   const out = Math.hypot(Math.max(Math.abs(x) - 82, 0), Math.max(z - 94, 0));
   if (out > 0) h += smoothstep(0, 70, out) * (fbm2(x * 0.022, z * 0.022) * 17 - 3);
 
-  // за городом — обрыв вниз (вид на город)
-  if (z < -105) {
-    h -= Math.min((-z - 105) * 0.72, 32) * (1 - 0.6 * smoothstep(90, 200, Math.abs(x)));
-  }
   return h;
 }
 
@@ -291,7 +288,7 @@ export const TREES: TreeDef[] = (() => {
   const rand = rng(2024);
   const b = WORLD.bounds;
   let tries = 0;
-  while (list.length < 150 && tries++ < 6000) {
+  while (list.length < 195 && tries++ < 9000) {
     // половина — плотная опушка по краям, половина — внутри
     let x = lerp(b.x0 - 4, b.x1 + 4, rand()), z = lerp(-86, b.z1 + 4, rand());
     if (rand() < 0.45) {

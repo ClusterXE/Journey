@@ -205,6 +205,7 @@ export function IntroScene() {
 function DialogueBox() {
   const dlg = useGame((s) => s.dialogue);
   const advance = useGame((s) => s.advanceDialogue);
+  const choose = useGame((s) => s.chooseLine);
   const line = dlg?.lines[dlg.index];
   const { shown, done, finish } = useTypewriter(
     line?.text ?? "",
@@ -215,6 +216,8 @@ function DialogueBox() {
   useEffect(() => {
     if (!dlg) return;
     const h = (e: KeyboardEvent) => {
+      const opts = dlg.lines[dlg.index]?.choices;
+      if (opts) { const i = ["Digit1", "Digit2", "Digit3"].indexOf(e.code); if (i >= 0) choose(i); return; }
       const k = (e.key || "").toLowerCase();
       const code = (e.code || "").toLowerCase();
       if (code === "keye" || k === "e" || k === "у" || k === " " || k === "enter" || code === "space" || code === "enter") {
@@ -226,7 +229,7 @@ function DialogueBox() {
     };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
-  }, [dlg, done, finish, advance]);
+  }, [dlg, done, finish, advance, choose]);
   if (!dlg || !line) return null;
   const isHero = line.speaker === "hero";
   return (
@@ -236,10 +239,15 @@ function DialogueBox() {
           <span>{dlg.index + 1} / {dlg.lines.length}</span>
           <span className="italic">E / Пробел — дальше</span>
         </div>
+        {line.choices && (
+          <div className="rj mb-2 flex flex-col items-end gap-2">
+            {line.choices.map(([say], i) => <button key={say} onClick={() => choose(i)} className="rj-slot px-5 py-2 text-[#f3ead2] hover:bg-white/20"><kbd className="rj-key">{i + 1}</kbd> {say}</button>)}
+          </div>
+        )}
         <button
           onClick={() => {
             if (!done) finish();
-            else advance();
+            else if (!line.choices) advance();
           }}
           className="w-full rj rounded-[2rem] border border-[#f3ead2]/25 bg-black/65 px-8 py-4 text-center"
         >

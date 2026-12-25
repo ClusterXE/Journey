@@ -2,7 +2,7 @@
 import { useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { Grass, Litter, Tree, rng, dotTexture } from "./Foliage";
+import { Grass, Litter, Tree, dotTexture } from "./Foliage";
 import { Puddle } from "./Cutscene";
 import { Terrain } from "./Terrain";
 import { Flora } from "./Flora";
@@ -10,10 +10,11 @@ import { Horizon } from "./Horizon";
 import { Burrow } from "./Grotto";
 import { SurfaceActivities, CaveActivities } from "./Activities";
 import { SUN_DIR, SUN_COLOR, SUN_INTENSITY, FOG_COLOR } from "./gfx/env";
-import { worldRock, mergeGeometries, blendWithGround } from "./gfx/geometry";
 import { groundHeight, streamCenter, TREES, BURROW_PORTALS } from "./world";
+import { blendWithGround } from "./gfx/geometry";
 import { Biomes } from "./Biomes";
 import { Villagers } from "./Villagers";
+import { Secrets } from "./Secrets";
 import { fbm2 } from "./noise";
 import { refs, useGame } from "./store";
 
@@ -131,83 +132,16 @@ function Portals() {
   );
 }
 
-// ── Гора + город ──
+// ── Дальние горы: визуальный ориентир ──
 function MountainAndCity() {
-  const peakY = groundHeight(0, -92);
-  const peakRocks = useMemo(() => mergeGeometries([[-6.5, -87, 2.2], [6.5, -90, 1.8], [7.5, -98, 2.5], [-7, -95, 1.4]].map(([x, z, s], i) => worldRock(x, z, s, i + 3))), []);
   return (
     <group>
-      {/* скалы пика — гладко затенённые, слитые с землёй */}
-      <mesh geometry={peakRocks} castShadow receiveShadow>
-        <meshStandardMaterial vertexColors roughness={0.95} />
-      </mesh>
-      {/* смотровая площадка */}
-      <mesh position={[0, peakY - 0.22, -92]} receiveShadow>
-        <cylinderGeometry args={[3.4, 3.8, 0.5, 18]} />
-        <meshStandardMaterial color="#a9adb6" roughness={0.9} />
-      </mesh>
-      {/* зарево Тёплого Города — видно из-за горы */}
-      <sprite position={[0, peakY + 3, -175]} scale={[120, 42, 1]} userData={{ noAO: true }}>
-        <spriteMaterial map={dotTexture()} color="#ff9c45" transparent opacity={0.4} depthWrite={false} fog={false} />
-      </sprite>
-      {/* город за горой */}
-      <group position={[0, 1, -163]} scale={[1.25, 1.45, 1.25]}>
-        <City />
-      </group>
-    </group>
-  );
-}
-
-function City() {
-  const baseY = 6;
-  const buildings = useMemo(() => {
-    const arr: { x: number; z: number; w: number; h: number; d: number; c: string }[] = [];
-    for (let i = 0; i < 42; i++) {
-      const x = (Math.random() - 0.5) * 90;
-      const z = (Math.random() - 0.5) * 36;
-      arr.push({
-        x, z,
-        w: 3 + Math.random() * 5,
-        h: 4 + Math.random() * 12,
-        d: 3 + Math.random() * 5,
-        c: Math.random() > 0.5 ? "#3a4a63" : "#4a4258",
-      });
-    }
-    return arr;
-  }, []);
-  // освещённые окна
-  const windows = useMemo(() => {
-    const cv = document.createElement("canvas");
-    cv.width = 64; cv.height = 128;
-    const c = cv.getContext("2d")!;
-    c.fillStyle = "#000"; c.fillRect(0, 0, 64, 128);
-    const rand = rng(8);
-    for (let y = 6; y < 122; y += 14)
-      for (let x = 6; x < 58; x += 14) {
-        if (rand() < 0.3) continue;
-        c.fillStyle = rand() < 0.5 ? "#ffd27a" : "#ff9f4a";
-        c.fillRect(x, y, 8, 9);
-      }
-    const t = new THREE.CanvasTexture(cv);
-    t.colorSpace = THREE.SRGBColorSpace;
-    return t;
-  }, []);
-  return (
-    <group position={[0, baseY, 0]}>
-      {/* земля города */}
-      <mesh position={[0, -3, 0]}>
-        <boxGeometry args={[110, 6, 50]} />
-        <meshStandardMaterial color="#2c3242" roughness={1} />
-      </mesh>
-      {buildings.map((b, i) => (
-        <mesh key={i} position={[b.x, b.h / 2 - 1, b.z]}>
-          <boxGeometry args={[b.w, b.h, b.d]} />
-          <meshStandardMaterial color={b.c} roughness={0.8} emissive="#ffffff" emissiveMap={windows} emissiveIntensity={1.5} />
-        </mesh>
+      {[[0, -230, 90, 95], [-110, -215, 70, 62], [105, -220, 80, 70], [-55, -260, 75, 80], [65, -265, 85, 74]].map(([x, z, r, h]) => (
+        <group key={x} position={[x, h / 2 - 4, z]}>
+          <mesh><coneGeometry args={[r, h, 9]} /><meshStandardMaterial color="#62718a" flatShading fog={false} /></mesh>
+          <mesh position={[0, h * 0.35, 0]}><coneGeometry args={[r * 0.155, h * 0.31, 9]} /><meshStandardMaterial color="#eef2f6" flatShading fog={false} /></mesh>
+        </group>
       ))}
-      {/* два общих зарева вместо 42 источников */}
-      <pointLight position={[-20, 10, 0]} intensity={120} distance={70} color="#ffbe6b" />
-      <pointLight position={[20, 12, -5]} intensity={120} distance={70} color="#ffc98a" />
     </group>
   );
 }
@@ -323,6 +257,7 @@ export function World({ graphics }: { graphics: string }) {
         <Flora graphics={graphics} />
         <Biomes graphics={graphics} />
         <Villagers />
+        <Secrets />
         <Horizon graphics={graphics} />
         <Portals />
         <Stream />

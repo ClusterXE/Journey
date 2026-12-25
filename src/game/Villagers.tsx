@@ -3,13 +3,20 @@ import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { refs, useGame } from "./store";
+import { live } from "./extras";
 import { groundHeight } from "./world";
 import { createRatRig, defaultInput, PALETTES, type Emote } from "./models/ratRig";
 
 interface Step { at: [number, number]; dur: number; doing: string; emote?: Emote; gnaw?: boolean; carry?: boolean }
 interface Def { name: string; look: "elder" | "mila"; scale: number; speed: number; home: [number, number]; steps: Step[] }
 
+const roam = (name: string, look: "elder" | "mila", home: [number, number], pts: [number, number][], doing: string): Def =>
+  ({ name, look, scale: 0.75, speed: 1.8, home, steps: pts.map((at, i) => ({ at, dur: 4, doing, emote: i % 2 ? "think" : "lookFar", gnaw: i % 3 === 2 })) });
+
 const VILLAGERS: Def[] = [
+  roam("Бурый", "elder", [0, 20], [[2, 10], [1, -10], [-3, 4], [2, 24]], "несёт дозор"),
+  roam("Лада", "mila", [-14, 46], [[-28, 52], [-30, 20], [-10, 12], [6, 44]], "ищет ягоды"),
+  roam("Крот", "elder", [16, 38], [[20, 36], [14, 44]], "зовёт учеников"),
   { name: "Гнеда", look: "mila", scale: 0.8, speed: 1.5, home: [1, 33], steps: [
     { at: [12, 27], dur: 6, doing: "собирает семена", gnaw: true },
     { at: [1, 33], dur: 3, doing: "несёт запасы в нору", carry: true },
@@ -41,7 +48,7 @@ function Villager({ d }: { d: Def }) {
   const g = useRef<THREE.Group>(null);
   const load = useRef<THREE.Mesh>(null);
   const input = useRef(defaultInput());
-  const st = useRef({ x: d.home[0], z: d.home[1], i: 0, wait: 0, met: false });
+  const st = useRef({ x: d.home[0], z: d.home[1], i: 0, wait: 0 });
 
   useFrame((state, raw) => {
     const o = g.current;
@@ -50,6 +57,7 @@ function Villager({ d }: { d: Def }) {
     const step = d.steps[s.i];
     const danger = refs.predators.some((e) => Math.hypot(e.x - s.x, e.z - s.z) < 9);
     const near = !danger && Math.hypot(p.x - s.x, p.z - s.z) < 2.2;
+    live.folk[d.name] = { x: s.x, z: s.z };
     const [tx, tz] = danger ? d.home : step.at;
     const dist = Math.hypot(tx - s.x, tz - s.z);
     let speed = 0;
@@ -65,12 +73,6 @@ function Villager({ d }: { d: Def }) {
       s.wait = 0;
       s.i = (s.i + 1) % d.steps.length;
     }
-    if (near && !s.met && !useGame.getState().dialogue) {
-      const text = `${d.name} ${step.doing}`;
-      useGame.getState().set({ toast: text });
-      setTimeout(() => useGame.getState().toast === text && useGame.getState().set({ toast: null }), 3000);
-    }
-    s.met = near;
     if (face !== null) o.rotation.y += Math.atan2(Math.sin(face - o.rotation.y), Math.cos(face - o.rotation.y)) * Math.min(1, dt * 8);
     const y = groundHeight(s.x, s.z);
     o.position.set(s.x, y, s.z);
