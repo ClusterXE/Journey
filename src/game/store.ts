@@ -29,6 +29,7 @@ interface GameState {
   chased: boolean;
   sneaking: boolean;
   sprinting: boolean;
+  winded: boolean; // силы на нуле: бежит в стойке, но шагом
   grounded: boolean;
   gnawing: boolean;
   gnawProgress: number;
@@ -86,6 +87,7 @@ export const useGame = create<GameState>((set, get) => ({
   chased: false,
   sneaking: false,
   sprinting: false,
+  winded: false,
   grounded: true,
   gnawing: false,
   gnawProgress: 0,
@@ -182,6 +184,8 @@ export const refs = {
     inGrass: 0,
     sneaking: false,
     sprinting: false,
+    runPose: false, // беговая стойка (на четырёх лапах), даже если сил уже нет
+    winded: false, // выдохся: идёт шагом, пока силы не восстановятся
     gnawing: false,
     iframes: 0,
     stepT: 0,
@@ -232,14 +236,18 @@ export function objectiveFor(quest: number): { x: number; z: number; label: stri
   }
 }
 
+/** имя нарисованной иконки (см. src/ui/icons.tsx) */
+export type SideIcon = "acorn" | "crystal" | "butterfly" | "key" | "compass" | "flag";
+
 /** побочные занятия для HUD, карты и компаса */
 export function sideTasks(s: { flags: Record<string, boolean>; acorns: number; crystals: number; trinkets: number; webs: number; places: string[]; raceBest: number | null }) {
-  return [
-    { id: "acorns", icon: "🌰", title: "Запасы Рыжки", value: s.acorns, total: 8, started: !!s.flags.metSquirrel, done: !!s.flags.squirrelDone, reward: "Крепкие лапы: бег тратит вдвое меньше сил" },
-    { id: "crystals", icon: "💎", title: "Свет гротов для Фрола", value: s.crystals, total: 5, started: !!s.flags.metHedgehog, done: !!s.flags.hedgehogDone, reward: "Острые зубы: грызёшь вдвое быстрее" },
-    { id: "webs", icon: "🦋", title: "Бабочки из паутины", value: s.webs, total: 4, started: s.webs > 0, done: s.webs >= 4, reward: "Крылатые друзья кружат рядом" },
-    { id: "trinkets", icon: "🗝️", title: "Людские диковинки", value: s.trinkets, total: 5, started: s.trinkets > 0, done: s.trinkets >= 5, reward: "Коллекция собрана" },
-    { id: "places", icon: "🧭", title: "Открытые места", value: s.places.length, total: 10, started: true, done: s.places.length >= 10, reward: "Ты знаешь весь лес" },
-    { id: "race", icon: "🏁", title: s.raceBest ? `Забег: рекорд ${s.raceBest.toFixed(1)} с` : "Забег улитки Тиши", value: s.raceBest ? 1 : 0, total: 1, started: !!s.flags.metSnail, done: !!s.raceBest, reward: "Рекорд леса" },
+  const list: { id: string; icon: SideIcon; title: string; value: number; total: number; started: boolean; done: boolean; reward: string }[] = [
+    { id: "acorns", icon: "acorn", title: "Запасы Рыжки", value: s.acorns, total: 8, started: !!s.flags.metSquirrel, done: !!s.flags.squirrelDone, reward: "Крепкие лапы: бег тратит вдвое меньше сил" },
+    { id: "crystals", icon: "crystal", title: "Свет гротов для Фрола", value: s.crystals, total: 5, started: !!s.flags.metHedgehog, done: !!s.flags.hedgehogDone, reward: "Острые зубы: грызёшь вдвое быстрее" },
+    { id: "webs", icon: "butterfly", title: "Бабочки из паутины", value: s.webs, total: 4, started: s.webs > 0, done: s.webs >= 4, reward: "Крылатые друзья кружат рядом" },
+    { id: "trinkets", icon: "key", title: "Людские диковинки", value: s.trinkets, total: 5, started: s.trinkets > 0, done: s.trinkets >= 5, reward: "Коллекция собрана" },
+    { id: "places", icon: "compass", title: "Открытые места", value: s.places.length, total: 10, started: true, done: s.places.length >= 10, reward: "Ты знаешь весь лес" },
+    { id: "race", icon: "flag", title: s.raceBest ? `Забег: рекорд ${s.raceBest.toFixed(1)} с` : "Забег улитки Тиши", value: s.raceBest ? 1 : 0, total: 1, started: !!s.flags.metSnail, done: !!s.raceBest, reward: "Рекорд леса" },
   ];
+  return list;
 }

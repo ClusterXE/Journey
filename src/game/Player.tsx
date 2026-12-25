@@ -4,12 +4,14 @@ import * as THREE from "three";
 import { refs, useGame, objectiveFor } from "./store";
 import { groundHeight, BURROW_PORTALS, GNAW_SPOTS, SEEDS, ITEMS, NPC_SPOTS, PLACES, RACE_POINTS, RACE_LIMIT, POND, grassDensity, streamDistance } from "./world";
 import { caveFloor as burrowFloor, caveSdf, LAKE } from "./cave";
-import { collide, collideCave } from "./collision";
+import { collide, collideCave, cameraFreeFraction } from "./collision";
 import { DIALOGUES } from "./dialogues";
 import { playStep, playJump, playGnaw, playPickup, playQuest, playHurt } from "./audio";
 import { RatModel } from "./RatModel";
 import { beginStage, dialogueCamera, setFov, stage } from "./cine";
 
+const WIND_RECOVER = 30; // порог сил, после которого снова можно разгоняться (Shift отпущен)
+const WIND_RECOVER_HELD = 50; // если Shift всё ещё зажат — ждём дольше, чтобы не «качало» между шагом и бегом
 const camTarget = new THREE.Vector3();
 const camPos = new THREE.Vector3();
 const PICKUP: Record<string, string> = { acorn: "Жёлудь", crystal: "Кристалл грота", trinket: "Диковинка" };
@@ -181,12 +183,16 @@ export function Player({ furLevel }: { furLevel: string }) {
     const fwdIn = (k["keyw"] || k["w"] || k["ц"] || k["arrowup"] ? 1 : 0) - (k["keys"] || k["s"] || k["ы"] || k["arrowdown"] ? 1 : 0);
     const sideIn = (k["keyd"] || k["d"] || k["в"] || k["arrowright"] ? 1 : 0) - (k["keya"] || k["a"] || k["ф"] || k["arrowleft"] ? 1 : 0);
     const sprintHeld = !!(k["shift"] || k["shiftleft"] || k["shiftright"]);
-    const wantSprint = sprintHeld && fwdIn > 0 && !p.sneaking;
+    const sprintIntent = sprintHeld && fwdIn > 0 && !p.sneaking && !inDialogue;
     const stamina = st.stamina;
+    // Усталость с гистерезисом: силы на нуле → крысёнок остаётся в беговой стойке, но идёт шагом,
+    // пока силы не вернутся до порога. Без гистерезиса скорость и стойка дёргались на границе.
+    if (p.winded && stamina >= (sprintHeld ? WIND_RECOVER_HELD : WIND_RECOVER)) p.winded = false;
+    const canSprint = sprintIntent && !p.winded && stamina > 0;
 
     let targetSpeed = 0;
     if (!inDialogue && (fwdIn !== 0 || sideIn !== 0)) {
-      targetSpeed = p.sneaking ? 2.2 : wantSprint && stamina > 1 ? 7.4 : 4.6;
+      targetSpeed = p.sneaking ? 2.2 : canSprint ? 7.4 : 4.6;
       if (!p.underground && streamDistance(p.x, p.z) < 2.5) targetSpeed *= 0.7;
       if (!p.underground && Math.hypot(p.x - POND.x, p.z - POND.z) < POND.r) targetSpeed *= 0.6;
       if (p.underground && Math.hypot(p.x - LAKE.x, p.z - LAKE.z) < LAKE.r) targetSpeed *= 0.7;
@@ -200,6 +206,11 @@ export function Player({ furLevel }: { furLevel: string }) {
       // правый вектор = yaw - 90° (без инверсии: D — вправо)
       const fx = Math.sin(moveYaw) * (fwdIn / len) + Math.sin(moveYaw - Math.PI / 2) * (sideIn / len);
       const fz = Math.cos(moveYaw) * (fwdIn / len) + Math.cos(moveYaw - Math.PI / 2) * (sideIn / len);
+      // крутой подъём замедляет, склон вниз — нет
+      if (!p.underground && p.grounded) {
+        const rise = (groundHeight(p.x + fx * 0.6, p.z + fz * 0.6) - groundHeight(p.x, p.z)) / 0.6;
+        if (rise > 0.5) targetSpeed *= 1 - Math.min(1, (rise - 0.5) / 1.1) * 0.42;
+      }
       wishX = fx * targetSpeed;
       wishZ = fz * targetSpeed;
     }
@@ -214,11 +225,18 @@ export function Player({ furLevel }: { furLevel: string }) {
       p.vz = d > 0.001 ? (dz / d) * v : 0;
     }
     p.speed = Math.hypot(p.vx, p.vz);
-    p.sprinting = wantSprint && p.speed > 4.5 && stamina > 0;
+    // p.sprinting — реальный быстрый бег (шум, поле зрения); p.runPose — беговая стойка на четырёх лапах
+    p.sprinting = canSprint && p.speed > 4.5;
+    p.runPose = sprintIntent && p.speed > (p.runPose ? 0.5 : 2.5);
 
     let newStam = stamina;
-    if (p.sprinting && p.speed > 1) newStam = Math.max(0, stamina - dt * (st.flags.squirrelDone ? 8 : 16));
-    else newStam = Math.min(100, stamina + dt * (p.sneaking ? 14 : 10));
+    if (canSprint && p.speed > 1) {
+      newStam = Math.max(0, stamina - dt * (st.flags.squirrelDone ? 8 : 16));
+      if (newStam <= 0) p.winded = true;
+    } else {
+      // на бегу «через усталость» силы возвращаются медленнее, чем в покое
+      newStam = Math.min(100, stamina + dt * (p.sneaking ? 14 : p.winded && p.runPose ? 6 : 10));
+    }
     if (newStam !== stamina) st.set({ stamina: newStam });
 
     p.vy -= 22 * dt;
@@ -239,7 +257,10 @@ export function Player({ furLevel }: { furLevel: string }) {
     }
 
     const floorY = p.underground ? burrowFloor(nx, nz) : groundHeight(nx, nz);
+    const wasGrounded = p.grounded;
     if (ny <= floorY) { ny = floorY; p.vy = 0; p.grounded = true; }
+    // на спуске по склону лапы «прилипают» к земле — иначе крысёнок парит и дёргает анимацию полёта
+    else if (wasGrounded && p.vy <= 0 && ny - floorY < 0.1 + Math.hypot(nx - p.x, nz - p.z) * 1.5) { ny = floorY; p.vy = 0; p.grounded = true; }
     else p.grounded = ny - floorY < 0.05;
 
     p.x = nx; p.z = nz; p.y = ny;
@@ -310,7 +331,7 @@ export function Player({ furLevel }: { furLevel: string }) {
         } else if (cur.kind === "seed") {
           refs.collectedSeeds.add(cur.id);
           st.addSeed(); playPickup(); st.heal(2);
-          st.set({ toast: `Семечко ${st.seeds + 1}/${st.seedsTotal} — здоровье +♥` });
+          st.set({ toast: `Семечко ${st.seeds + 1}/${st.seedsTotal} — здоровье +1 сердце` });
           if (st.seeds + 1 >= 3 && st.quest === 3) { playQuest(); st.set({ toast: "Мила будет довольна! Иди к ручью, к лягушке Ква" }); }
         } else if (cur.kind === "portalDown") {
           const portal = BURROW_PORTALS.find((q) => q.id === cur.id)!;
@@ -503,7 +524,7 @@ export function Player({ furLevel }: { furLevel: string }) {
       }
       group.current.rotation.y = p.yaw;
       // наклон в повороте — только на четырёх лапах
-      const tilt = p.sprinting ? THREE.MathUtils.clamp(-(p.vx * Math.cos(p.yaw) - p.vz * Math.sin(p.yaw)) * 0.04, -0.2, 0.2) : 0;
+      const tilt = p.runPose ? THREE.MathUtils.clamp(-(p.vx * Math.cos(p.yaw) - p.vz * Math.sin(p.yaw)) * 0.04, -0.2, 0.2) : 0;
       group.current.rotation.z = THREE.MathUtils.lerp(group.current.rotation.z, tilt, 0.1);
     }
 
@@ -517,7 +538,7 @@ export function Player({ furLevel }: { furLevel: string }) {
       let dist = p.sneaking ? refs.cam.dist * 0.82 : refs.cam.dist * 0.92;
       if (p.underground) dist = Math.min(dist, 4.4);
       if (hidden) dist = Math.min(dist, 2.6);
-      const cy = p.y + (p.sneaking ? 0.95 : p.sprinting ? 1.05 : 1.3);
+      const cy = p.y + (p.sneaking ? 0.95 : p.runPose ? 1.05 : 1.3);
       camTarget.set(p.x, cy, p.z);
       const cx = p.x - Math.sin(yaw) * Math.cos(pitch) * dist;
       const cz = p.z - Math.cos(yaw) * Math.cos(pitch) * dist;
@@ -525,6 +546,14 @@ export function Player({ furLevel }: { furLevel: string }) {
       const camGround = p.underground ? burrowFloor(cx, cz) + 0.4 : groundHeight(cx, cz) + 0.4;
       cyy = Math.max(cyy, camGround);
       camPos.set(cx, cyy, cz);
+      if (!p.underground) {
+        // камера не проваливается в стволы и валуны: подъезжает к крысёнку
+        const f = cameraFreeFraction(p.x, cy, p.z, cx, cyy, cz);
+        if (f < 1) {
+          const fx = p.x + (cx - p.x) * f, fz = p.z + (cz - p.z) * f;
+          camPos.set(fx, Math.max(cy + (cyy - cy) * f, groundHeight(fx, fz) + 0.4), fz);
+        }
+      }
       if (p.underground) {
         // камера не проходит сквозь своды: идём от героя, пока вокруг воздух
         let ok = 0.15;
@@ -587,7 +616,7 @@ export function Player({ furLevel }: { furLevel: string }) {
       st.set({
         compassYaw: refs.cam.yaw,
         playerX: p.x, playerZ: p.z, playerY: p.y,
-        sneaking: p.sneaking, sprinting: p.sprinting, grounded: p.grounded,
+        sneaking: p.sneaking, sprinting: p.runPose, winded: p.winded, grounded: p.grounded,
         detection: maxAlert, chased: anyChase,
         prompt: prm, promptKey: prmKey,
         threatDir: closest ? closest.angle : null,

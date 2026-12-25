@@ -17,7 +17,7 @@ export function RatModel({ furLevel }: { furLevel: string }) {
     const staged = !!g.dialogue || g.phase === "intro";
 
     inp.speed = p.speed;
-    inp.sprint = p.sprinting && !staged;
+    inp.sprint = p.runPose && !staged;
     inp.sneak = p.sneaking && !staged;
     inp.grounded = p.grounded;
     inp.vy = p.vy;

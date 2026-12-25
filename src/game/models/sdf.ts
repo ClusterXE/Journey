@@ -60,6 +60,13 @@ function smin(a: number, b: number, k: number) {
   return b + (a - b) * h - k * h * (1 - h);
 }
 
+/**
+ * Мягкость перехода весов скиннинга между костями (в долях от радиуса сглаживания primitives).
+ * При 0.28 веса менялись почти ступенькой, и в беге/мытье на брюшке между лапами рёбра растягивались до 6× («конфетная обёртка»).
+ * 0.8 — измеренный оптимум по растяжению рёбер (бег: 180 → 20 растянутых рёбер, ходьба и крадучка — 0).
+ */
+const SKIN_SOFT = 0.8;
+
 const cache = new Map<string, THREE.BufferGeometry>();
 
 export function buildSkinGeometry(key: string, spec: SkinSpec): THREE.BufferGeometry {
@@ -162,7 +169,10 @@ export function buildSkinGeometry(key: string, spec: SkinSpec): THREE.BufferGeom
           };
           const a = cell(0, 0), b = cell(1, 0), c = cell(1, 1), d = cell(0, 1);
           if (a < 0 || b < 0 || c < 0 || d < 0) continue;
-          tri(a, b, c); tri(a, c, d);
+          // диагональ квада — по более короткой паре вершин: без «ломаных» слайверов на изгибах
+          const dist2 = (m: number, n: number) => (positions[m * 3] - positions[n * 3]) ** 2 + (positions[m * 3 + 1] - positions[n * 3 + 1]) ** 2 + (positions[m * 3 + 2] - positions[n * 3 + 2]) ** 2;
+          if (dist2(a, c) <= dist2(b, d)) { tri(a, b, c); tri(a, c, d); }
+          else { tri(a, b, d); tri(b, c, d); }
         }
       }
 
@@ -184,7 +194,7 @@ export function buildSkinGeometry(key: string, spec: SkinSpec): THREE.BufferGeom
     bw.fill(0);
     let r = 0, g = 0, b = 0, f = 0, cs = 0;
     for (let i = 0; i < prims.length; i++) {
-      const w = Math.exp(-(d[i] - dmin) / (k * 0.28));
+      const w = Math.exp(-(d[i] - dmin) / (k * SKIN_SOFT));
       bw[boneId.get(prims[i].bone) ?? 0] += w;
       const cw = Math.exp(-(d[i] - dmin) / 0.012);
       r += primCol[i].r * cw; g += primCol[i].g * cw; b += primCol[i].b * cw;

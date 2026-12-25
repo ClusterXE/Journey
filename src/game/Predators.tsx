@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { refs, useGame } from "./store";
 import { groundHeight, PREDATOR_HOME, TREES } from "./world";
 import { playGrowl } from "./audio";
+import { pushOutSolids } from "./collision";
 import { createFox, createOwl } from "./models/creatures";
 
 // деревья блокируют взгляд: дешёвая 2D-проверка отрезка
@@ -150,11 +151,11 @@ export function Fox({ id, waypoints, color = "#c96a2e" }: { id: string; waypoint
       while (dy < -Math.PI) dy += Math.PI * 2;
       s.yaw += dy * Math.min(1, dt * 5);
       const step = Math.min(distT, speed * dt);
-      const nx = gx + Math.sin(s.yaw) * step;
-      const nz = gz + Math.cos(s.yaw) * step;
-      if (g.current) {
-        g.current.position.x = nx;
-        g.current.position.z = nz;
+      // лис не ходит сквозь стволы, камни и брёвна — огибает их по касательной
+      const free = pushOutSolids(gx + Math.sin(s.yaw) * step, gz + Math.cos(s.yaw) * step, 0.55, Math.sin(s.yaw), Math.cos(s.yaw), step * 0.9);
+      if (g.current && free) {
+        g.current.position.x = free.x;
+        g.current.position.z = free.z;
       }
     }
     const fx = g.current ? g.current.position.x : gx;
@@ -408,8 +409,9 @@ export function Snake({ id = "snake", home = PREDATOR_HOME.snake }: { id?: strin
       const d = Math.hypot(dx, dz);
       if (d > 0.6) {
         st.yaw = Math.atan2(dx, dz);
-        g.current.position.x += (dx / d) * 5.2 * dt;
-        g.current.position.z += (dz / d) * 5.2 * dt;
+        const free = pushOutSolids(gx + (dx / d) * 5.2 * dt, gz + (dz / d) * 5.2 * dt, 0.4, dx / d, dz / d, 5.2 * dt * 0.9);
+        g.current.position.x = free ? free.x : gx + (dx / d) * 5.2 * dt;
+        g.current.position.z = free ? free.z : gz + (dz / d) * 5.2 * dt;
         // не уползает далеко
         const hd = Math.hypot(g.current.position.x - home.x, g.current.position.z - home.z);
         if (hd > 14) {

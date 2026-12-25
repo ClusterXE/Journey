@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useGame, type Graphics } from "../game/store";
+import { Icon } from "./icons";
 
 const G: Graphics[] = ["low", "medium", "high", "ultra"];
 export const Hints = ({ items }: { items: [string, string][] }) => (
@@ -18,9 +19,9 @@ export function Options() {
   );
   const pick = (label: string, i: number, n: number, f: (i: number) => void) => (
     <div className="flex justify-between">
-      <button disabled={i <= 0} onClick={() => f(i - 1)} className="px-3 disabled:opacity-20">◀</button>
+      <button disabled={i <= 0} onClick={() => f(i - 1)} className="px-3 disabled:opacity-20"><Icon name="left" className="h-4 w-4" /></button>
       {label}
-      <button disabled={i >= n - 1} onClick={() => f(i + 1)} className="px-3 disabled:opacity-20">▶</button>
+      <button disabled={i >= n - 1} onClick={() => f(i + 1)} className="px-3 disabled:opacity-20"><Icon name="right" className="h-4 w-4" /></button>
     </div>
   );
   const SENS = [0.5, 1, 1.6];

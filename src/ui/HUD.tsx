@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Heart, Footprints, EyeOff, ArrowBigUp, Cookie, Eye, TriangleAlert, Navigation, Volume2 } from "lucide-react";
+import { Icon, HeartIcon, type IconName } from "./icons";
 import { useGame, QUESTS, refs, objectiveFor } from "../game/store";
 import { MapView } from "./MiniMap";
 import { SideTasks, RaceTimer } from "./SidePanel";
@@ -20,35 +20,21 @@ function Hearts() {
     <div className="flex items-center gap-1.5">
       {Array.from({ length: 6 }).map((_, i) => {
         const v = hearts - i * 2; // 2..1..0
-        return (
-          <div key={i} className="relative h-8 w-8 drop-shadow-[0_2px_6px_rgba(0,0,0,0.5)]">
-            <Heart className="absolute inset-0 h-8 w-8 text-black/60" fill="rgba(20,10,10,0.85)" strokeWidth={1.5} />
-            {(v >= 2) && <Heart className="absolute inset-0 h-8 w-8 text-red-500" fill="#ef2b3a" strokeWidth={1.5} />}
-            {(v === 1) && (
-              <>
-                <div className="absolute inset-0 overflow-hidden" style={{ width: "50%" }}>
-                  <Heart className="h-8 w-8 text-red-500" fill="#ef2b3a" strokeWidth={1.5} />
-                </div>
-                <Heart className="absolute inset-0 h-8 w-8 text-red-500/40" fill="transparent" strokeWidth={1.5} />
-              </>
-            )}
-            {v <= 0 && <Heart className="absolute inset-0 h-8 w-8 text-white/25" fill="rgba(255,255,255,0.08)" strokeWidth={1.5} />}
-          </div>
-        );
+        return <HeartIcon key={i} value={v >= 2 ? 2 : v === 1 ? 1 : 0} className="h-8 w-8 drop-shadow-[0_2px_6px_rgba(0,0,0,0.55)]" />;
       })}
     </div>
   );
 }
 
-const ICONS: Record<string, string> = { acorn: "🌰", crystal: "💎", trinket: "🗝️" };
+const ICONS: Record<string, IconName> = { acorn: "acorn", crystal: "crystal", trinket: "key" };
 /** до четырёх ближайших находок и собеседников в радиусе 30 м */
 function nearby(px: number, pz: number) {
   const g = useGame.getState();
   const under = g.playerY < -8;
-  const list = ITEMS.filter((i) => i.kind !== "berry" && i.under === under && !refs.collectedSeeds.has(i.id)).map((i) => ({ id: i.id, x: i.x, z: i.z, icon: ICONS[i.kind] }));
+  const list = ITEMS.filter((i) => i.kind !== "berry" && i.under === under && !refs.collectedSeeds.has(i.id)).map((i) => ({ id: i.id, x: i.x, z: i.z, icon: ICONS[i.kind] as IconName }));
   if (!under)
     for (const [id, flag] of [["squirrel", "squirrelDone"], ["hedgehog", "hedgehogDone"], ["snail", "metSnail"]] as const)
-      if (!g.flags[flag]) list.push({ id, x: NPC_SPOTS[id].x, z: NPC_SPOTS[id].z, icon: "❗" });
+      if (!g.flags[flag]) list.push({ id, x: NPC_SPOTS[id].x, z: NPC_SPOTS[id].z, icon: "exclaim" as IconName });
   return list
     .map((m) => ({ ...m, d: Math.hypot(m.x - px, m.z - pz) }))
     .filter((m) => m.d < 30)
@@ -102,12 +88,12 @@ function Compass() {
         {/* цель */}
         {Math.abs(dObj) < FOV / 2 ? (
           <div className="absolute top-0 flex h-full -translate-x-1/2 flex-col items-center justify-center" style={{ left: W / 2 + dObj * pxPerRad }}>
-            <Navigation className="h-4 w-4 fill-amber-300 text-amber-300 drop-shadow" />
+            <Icon name="navigation" className="h-4 w-4 drop-shadow" />
             <span className="text-[10px] font-bold text-amber-200">{Math.round(distObj)}м</span>
           </div>
         ) : (
           <div className={`absolute top-1/2 -translate-y-1/2 ${dObj > 0 ? "right-2" : "left-2"} flex items-center gap-1`}>
-            <Navigation className={`h-4 w-4 fill-amber-300 text-amber-300 ${dObj > 0 ? "rotate-90" : "-rotate-90"}`} />
+            <Icon name="navigation" className={`h-4 w-4 ${dObj > 0 ? "rotate-90" : "-rotate-90"}`} />
             <span className="text-[10px] font-bold text-amber-200">{Math.round(distObj)}м</span>
           </div>
         )}
@@ -116,12 +102,12 @@ function Compass() {
           const dd = wrap(threat);
           if (Math.abs(dd) > FOV / 2) return (
             <div className={`absolute top-1/2 -translate-y-1/2 ${dd > 0 ? "right-10" : "left-10"}`}>
-              <TriangleAlert className="h-4 w-4 animate-pulse text-red-500" />
+              <Icon name="warning" className="h-4 w-4 animate-pulse" />
             </div>
           );
           return (
             <div className="absolute top-0 flex h-full -translate-x-1/2 flex-col items-center justify-center" style={{ left: W / 2 + dd * pxPerRad }}>
-              <TriangleAlert className="h-4 w-4 animate-pulse text-red-500" />
+              <Icon name="warning" className="h-4 w-4 animate-pulse" />
             </div>
           );
         })()}
@@ -129,13 +115,13 @@ function Compass() {
         {nearby(px, pz).map((m) => {
           const d = wrap(Math.atan2(m.x - px, m.z - pz) - yaw);
           if (Math.abs(d) > FOV / 2) return null;
-          return <span key={m.id} className="absolute bottom-0 -translate-x-1/2 text-[10px]" style={{ left: W / 2 + d * pxPerRad }}>{m.icon}</span>;
+          return <Icon key={m.id} name={m.icon} className="absolute bottom-0.5 h-3.5 w-3.5 -translate-x-1/2" style={{ left: W / 2 + d * pxPerRad }} />;
         })}
         {/* центр */}
         <div className="absolute left-1/2 top-0 h-full w-0.5 -translate-x-1/2 bg-amber-300/90" />
       </div>
       <div className="mt-1 text-center text-[11px] font-semibold tracking-widest text-amber-100/90 uppercase">
-        {obj.label} • {Math.round(distObj)} м {dObj > 0.2 ? "→" : dObj < -0.2 ? "←" : "↑"}
+        {obj.label} • {Math.round(distObj)} м <Icon name={dObj > 0.2 ? "right" : dObj < -0.2 ? "left" : "up"} className="-mt-0.5 h-3 w-3" />
       </div>
     </div>
   );
@@ -261,9 +247,9 @@ function DialogueBox() {
             >
               {isHero ? "Шустрик" : dlg.npcName}
             </span>
-            {!done && <Volume2 className="h-3.5 w-3.5 animate-pulse text-white/50" />}
+            {!done && <Icon name="volume" className="h-4 w-4 animate-pulse text-white/60" />}
           </div>
-          <p className="min-h-[3rem] text-[15px] leading-relaxed text-amber-50 md:text-base">{shown}{done && <span className="block animate-bounce text-[#ffc247]">▼</span>}</p>
+          <p className="min-h-[3rem] text-[15px] leading-relaxed text-amber-50 md:text-base">{shown}{done && <Icon name="triDown" className="mx-auto mt-1 block h-4 w-4 animate-bounce" />}</p>
         </button>
       </div>
     </div>
@@ -288,17 +274,17 @@ function TouchControls() {
   return (
     <div className="pointer-events-auto absolute right-3 bottom-28 z-20 flex flex-col gap-2 md:hidden">
       <div className="flex gap-2">
-        <button className={btn} onTouchStart={() => press(" ", true)} onTouchEnd={() => press(" ", false)}>⤒</button>
-        <button className={btn} onTouchStart={() => { refs.player.sneaking = !refs.player.sneaking; }}>🥷</button>
+        <button className={btn} onTouchStart={() => press(" ", true)} onTouchEnd={() => press(" ", false)}><Icon name="jump" className="h-6 w-6" /></button>
+        <button className={btn} onTouchStart={() => { refs.player.sneaking = !refs.player.sneaking; }}><Icon name="sneak" className="h-6 w-6" /></button>
       </div>
       <div className="flex gap-2">
-        <button className={btn} onTouchStart={() => press("shift", true)} onTouchEnd={() => press("shift", false)}>≫</button>
+        <button className={btn} onTouchStart={() => press("shift", true)} onTouchEnd={() => press("shift", false)}><Icon name="sprint" className="h-6 w-6" /></button>
         <button className={btn} onTouchStart={pressE}>E</button>
-        <button className={btn} onTouchStart={() => press("f", true)} onTouchEnd={() => press("f", false)}>F</button>
+        <button className={btn} onTouchStart={() => press("f", true)} onTouchEnd={() => press("f", false)}><Icon name="tooth" className="h-6 w-6" /></button>
       </div>
       <div className="mt-2 grid grid-cols-3 gap-1">
-        {[["w", "▲"], ["a", "◀"], ["s", "▼"], ["d", "▶"]].map(([k, l]) => (
-          <button key={k} className={btn} onTouchStart={() => press(k, true)} onTouchEnd={() => press(k, false)}>{l}</button>
+        {([["w", "up"], ["a", "left"], ["s", "down"], ["d", "right"]] as [string, IconName][]).map(([k, l]) => (
+          <button key={k} className={btn} onTouchStart={() => press(k, true)} onTouchEnd={() => press(k, false)}><Icon name={l} className="h-5 w-5" /></button>
         ))}
       </div>
     </div>
@@ -309,6 +295,7 @@ export function HUD() {
   const stamina = useGame((s) => s.stamina);
   const sneaking = useGame((s) => s.sneaking);
   const sprinting = useGame((s) => s.sprinting);
+  const winded = useGame((s) => s.winded);
   const grounded = useGame((s) => s.grounded);
   const detection = useGame((s) => s.detection);
   const chased = useGame((s) => s.chased);
@@ -350,14 +337,17 @@ export function HUD() {
           <Hearts />
           {!inDlg && !hudMin && (
             <>
-              <div className="flex flex-col gap-1.5">
-                <Ability icon={<Footprints className="h-3.5 w-3.5" />} active={sprinting} label="Shift — бег" />
-                <Ability icon={<EyeOff className="h-3.5 w-3.5" />} active={sneaking} label="C — крадучка" />
-                <Ability icon={<ArrowBigUp className="h-3.5 w-3.5" />} active={!grounded} label="Пробел — прыжок" />
-                <Ability icon={<Cookie className="h-3.5 w-3.5" />} active={gnawing} label="F — грызть" />
+              <div className="flex gap-1.5">
+                <Ability icon="sprint" active={sprinting} label="Shift — бег" />
+                <Ability icon="sneak" active={sneaking} label="C — крадучка" />
+                <Ability icon="jump" active={!grounded} label="Пробел — прыжок" />
+                <Ability icon="tooth" active={gnawing} label="F — грызть" />
               </div>
-              <div className={`h-1.5 w-40 overflow-hidden rounded-full bg-black/50 transition-opacity duration-700 ${stamina >= 99 ? "opacity-0" : ""}`}>
-                <div className={`h-full ${stamina < 25 ? "animate-pulse bg-red-500" : "bg-lime-300"}`} style={{ width: `${stamina}%` }} />
+              <div className="flex items-center gap-1.5">
+                <Icon name="bolt" className={`h-4 w-4 ${winded ? "animate-pulse" : ""}`} />
+                <div className={`h-1.5 w-36 overflow-hidden rounded-full bg-black/55 ring-1 ring-black/40 transition-opacity duration-700 ${stamina >= 99 ? "opacity-30" : ""}`}>
+                  <div className={`h-full ${winded ? "animate-pulse bg-amber-500" : stamina < 25 ? "animate-pulse bg-red-500" : "bg-lime-300"}`} style={{ width: `${stamina}%` }} />
+                </div>
               </div>
               {!inDlg && <SideTasks />}
             </>
@@ -366,8 +356,8 @@ export function HUD() {
         {!inDlg && !hudMin && <Compass />}
         {!inDlg && !hudMin && (
           <div className="rj flex w-52 justify-end gap-2 text-white">
-            <div className="rj-slot flex h-12 items-center gap-1 px-3 text-lg">🌰 {seeds}/{seedsTotal}</div>
-            <button onClick={() => set({ menu: 0 })} className="rj-slot pointer-events-auto h-12 px-3">☰ Tab</button>
+            <div className="rj-slot flex h-12 items-center gap-1.5 px-3 text-lg"><Icon name="seed" className="h-6 w-6" /> {seeds}/{seedsTotal}</div>
+            <button onClick={() => set({ menu: 0 })} className="rj-slot pointer-events-auto flex h-12 items-center gap-2 px-3"><Icon name="menu" className="h-4 w-4" /> Tab</button>
           </div>
         )}
       </div>
@@ -376,12 +366,12 @@ export function HUD() {
       {!inDlg && !hudMin && (
         <div className="rj absolute right-4 bottom-4 hidden flex-col items-center gap-2 text-white md:flex">
           <div className={`flex items-center gap-2 ${chased ? "animate-pulse text-red-400" : detection > 5 ? "text-amber-200" : "opacity-60"}`}>
-            <Eye className="h-5 w-5" />
+            <Icon name="eye" className="h-5 w-5" />
             <div className="h-1.5 w-20 overflow-hidden rounded-full bg-black/60">
               <div className="h-full bg-current" style={{ width: `${Math.min(100, detection)}%` }} />
             </div>
           </div>
-          <div className="rj-slot flex gap-2 rounded-full px-3 py-1 text-xs">☀ День　⚡ {Math.round(stamina)}</div>
+          <div className="rj-slot flex items-center gap-2 rounded-full px-3 py-1 text-xs"><Icon name="sun" className="h-4 w-4" /> День <Icon name="bolt" className="h-4 w-4" /> {Math.round(stamina)}</div>
           <div className={`h-40 w-40 overflow-hidden rounded-full border-2 shadow-xl ${chased ? "border-red-500" : "border-[#f3ead2]/70"}`}><MapView /></div>
           <div className="text-xs"><kbd className="rj-key">M</kbd> карта</div>
         </div>
@@ -444,10 +434,10 @@ function QuestBanner({ title }: { title: string }) {
   );
 }
 
-function Ability({ icon, active, label }: { icon: React.ReactNode; active: boolean; label: string }) {
+function Ability({ icon, active, label }: { icon: IconName; active: boolean; label: string }) {
   return (
-    <div title={label} className={`flex h-7 w-7 items-center justify-center rounded-full border transition-all ${active ? "border-amber-300 bg-amber-300 text-black shadow-[0_0_10px_rgba(252,211,77,0.7)]" : "border-white/15 bg-white/5 text-white/60"}`}>
-      {icon}
+    <div title={label} className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-all ${active ? "border-amber-300 bg-amber-200/25 shadow-[0_0_12px_rgba(252,211,77,0.75)]" : "border-white/20 bg-black/50 opacity-75"}`}>
+      <Icon name={icon} className="h-5 w-5" />
     </div>
   );
 }

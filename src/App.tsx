@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { useGame } from "./game/store";
+import { useGame, refs } from "./game/store";
 import { World } from "./game/WorldScene";
 import { Player } from "./game/Player";
 import { Predators } from "./game/Predators";
@@ -11,20 +11,45 @@ import { IntroDirector } from "./game/Cutscene";
 import { GameMenu } from "./ui/GameMenu";
 import { PostFX } from "./game/PostFX";
 import { MainMenu, DeathScreen, VictoryScreen } from "./ui/Menus";
-import { groundHeight } from "./game/world";
+import { groundHeight, WORLD } from "./game/world";
 import { SkyEnvironment } from "./game/gfx/env";
 import { DDGI } from "./game/gfx/DDGI";
+import { IconDefs } from "./ui/icons";
 
-function MenuOrbit() {
+/**
+ * Главное меню — неподвижный кадр: камера стоит сзади-слева от Шустрика и смотрит на пик горы,
+ * крысёнок справа в кадре (слева — меню). Никаких облётов: поза выставляется каждый кадр одинаково.
+ */
+function MenuShot() {
   const phase = useGame((s) => s.phase);
   useFrame((st) => {
-    if (phase !== "menu") return;
-    const t = st.clock.elapsedTime * 0.08;
-    const cx = Math.sin(t) * 26;
-    const cz = 10 + Math.cos(t) * 26;
-    const cy = groundHeight(cx, cz) + 7;
-    st.camera.position.lerp(new THREE.Vector3(cx, cy, cz), 0.03);
-    st.camera.lookAt(0, groundHeight(0, 10) + 2, -20);
+    if (phase !== "menu") {
+      const c = st.camera as THREE.PerspectiveCamera;
+      if (c.fov === 50) { c.fov = 58; c.updateProjectionMatrix(); } // вернуть игровое поле зрения
+      return;
+    }
+    const p = refs.player;
+    // под землёй крысёнка не видно — показываем опушку у входа в норы
+    const ax = p.underground ? WORLD.spawn.x : p.x;
+    const az = p.underground ? WORLD.spawn.z : p.z;
+    const yaw = p.underground ? Math.PI : p.yaw;
+    const gy = groundHeight(ax, az);
+    if (!p.underground) {
+      // Шустрик стоит на земле и не двигается
+      p.y = gy; p.vx = p.vy = p.vz = 0; p.speed = 0;
+      p.sprinting = false; p.runPose = false; p.grounded = true;
+    }
+    const cam = st.camera as THREE.PerspectiveCamera;
+    if (cam.fov !== 50) { cam.fov = 50; cam.updateProjectionMatrix(); }
+    const fx = Math.sin(yaw), fz = Math.cos(yaw);
+    const rx = -Math.cos(yaw), rz = Math.sin(yaw); // вправо от крысёнка
+    const dist = 3.4;
+    const tanH = Math.tan((cam.fov * Math.PI) / 360) * cam.aspect;
+    const lateral = window.innerWidth >= 1024 ? dist * tanH * 0.44 : 0;
+    const cx = ax - fx * dist - rx * lateral, cz = az - fz * dist - rz * lateral;
+    const cy = Math.max(gy, groundHeight(cx, cz)) + 0.85;
+    cam.position.set(cx, cy, cz);
+    cam.lookAt(cx + fx * 14, cy + 1.7, cz + fz * 14);
   });
   return null;
 }
@@ -39,7 +64,7 @@ function Scene() {
       <Player furLevel={graphics} />
       <Predators />
       <NPCs />
-      <MenuOrbit />
+      <MenuShot />
       <IntroDirector />
       <PostFX graphics={graphics} />
     </>
@@ -72,6 +97,7 @@ export default function App() {
         </Suspense>
       </Canvas>
 
+      <IconDefs />
       {phase === "intro" && <Intro />}
       {(phase === "playing" || phase === "dead" || phase === "victory") && <HUD />}
       {phase === "menu" && <MainMenu />}
