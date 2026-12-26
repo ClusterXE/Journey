@@ -2,7 +2,7 @@
 import { useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { Grass, Litter, Tree, dotTexture } from "./Foliage";
+import { Litter, dotTexture } from "./Foliage";
 import { Puddle } from "./Cutscene";
 import { Terrain } from "./Terrain";
 import { Flora } from "./Flora";
@@ -10,7 +10,7 @@ import { Horizon } from "./Horizon";
 import { Burrow } from "./Grotto";
 import { SurfaceActivities, CaveActivities } from "./Activities";
 import { SUN_DIR, SUN_COLOR, SUN_INTENSITY, FOG_COLOR } from "./gfx/env";
-import { groundHeight, streamCenter, TREES, BURROW_PORTALS } from "./world";
+import { groundHeight, streamCenter, BURROW_PORTALS } from "./world";
 import { blendWithGround } from "./gfx/geometry";
 import { Biomes } from "./Biomes";
 import { Villagers } from "./Villagers";
@@ -269,9 +269,7 @@ export function World({ graphics }: { graphics: string }) {
       <Atmosphere graphics={graphics} surface={surface} cave={cave} />
       <group ref={surface}>
         <Terrain graphics={graphics} />
-        <Grass graphics={graphics} />
         <Litter count={graphics === "low" ? 500 : graphics === "medium" ? 1300 : 3000} />
-        {TREES.filter((t) => t.hero).map((t, i) => <Tree key={i} x={t.x} z={t.z} s={t.s} hollow={t.hollow} />)}
         <Flora graphics={graphics} />
         <Biomes graphics={graphics} />
         <Villagers />

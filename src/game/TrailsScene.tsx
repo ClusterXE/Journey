@@ -1,10 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { WALL, SHELVES, REWARDS, ROOT, rootSolid, trailDist } from "./trails";
-import { makeTree, SPECIES, LEAF_SHAPE } from "./trees";
-import { barkMaterial, sprigMaterial } from "./gfx/foliageTextures";
-import type { TreeKind } from "./world";
+import { SHELVES, REWARDS, ROOT, rootSolid } from "./trails";
 import { groundHeight, PATHS_CLEAR } from "./world";
 import { rng } from "./noise";
 import { refs, useGame } from "./store";
@@ -31,29 +28,14 @@ export function Trails({ graphics }: { graphics: string }) {
   const k = graphics === "low" ? 0.3 : graphics === "medium" ? 0.6 : 1;
   const flags = useGame((s) => s.flags);
   const a = useMemo(() => {
-    const bush = makeTree("sapling", 7, 0.3 * k + 0.05, true), far = makeTree("oak", 31, 0.2, true), pine = makeTree("spruce", 32, 0.2, true);
-    const leafOf = (t: TreeKind) => sprigMaterial(LEAF_SHAPE[t], ...SPECIES[t].leaf!);
     const r = rng(77);
-    const walls = WALL.map(([x, z]) => [x, z, 0.55 + r() * 0.35] as [number, number, number]);
-    const scrub: [number, number, number][] = [];
-    for (let i = 0; scrub.length < 1100 * k && i < 6000; i++) {
-      const x = r() * 150 - 75, z = r() * 150 - 58;
-      if (PATHS_CLEAR(x, z) && trailDist(x, z) > 3.5) scrub.push([x, z, 0.18 + r() * r() * 0.5]);
-    }
-    // сплошная стена леса за границей игровой зоны
-    const ring: [number, number, number][][] = [[], []];
-    for (let i = 0; i < 700 * k; i++) {
-      const side = i % 3, x = side === 2 ? r() * 200 - 100 : (side ? 1 : -1) * (72 + r() * 48), z = side === 2 ? 96 + r() * 45 : r() * 170 - 60;
-      ring[i % 2].push([x, z, 0.8 + r() * 0.8]);
-    }
     const glow: [number, number, number][] = [];
     while (glow.length < 150) {
       const x = r() * 110 - 55, z = r() * 125 - 55;
       if (PATHS_CLEAR(x, z)) for (let j = 0; j < 5; j++) glow.push([x + r() * 1.6, z + r() * 1.6, 0.5 + r()]);
     }
     return {
-      bush, far, pine, walls, scrub, ring, glow, leaf: leafOf("sapling"), crowns: [leafOf("oak"), leafOf("spruce")],
-      bark: barkMaterial(),
+      glow,
       shine: new THREE.MeshBasicMaterial({ color: "#7dffd9" }),
       cap: new THREE.SphereGeometry(0.11, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2),
     };
@@ -94,10 +76,6 @@ export function Trails({ graphics }: { graphics: string }) {
   });
   return (
     <group>
-      <Many geo={a.bush.leaves!} mat={a.leaf} list={a.scrub} lift={-1.6} />
-      {[a.far, a.pine].map((t, i) => (
-        <group key={i}><Many geo={t.wood} mat={a.bark} list={a.ring[i]} /><Many geo={t.leaves!} mat={a.crowns[i]} list={a.ring[i]} /></group>
-      ))}
       <group ref={shine}><Many geo={a.cap} mat={a.shine} list={a.glow} lift={0.2} /></group>
       <group ref={lights}>{[0, 1, 2, 3].map((i) => <pointLight key={i} color="#5fffd0" distance={9} intensity={0} />)}</group>
       {SHELVES.map((s, i) => (

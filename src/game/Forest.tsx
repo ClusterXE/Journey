@@ -77,9 +77,6 @@ export function Forest({ graphics }: { graphics: string }) {
   });
   return (
     <group>
-      <Groves geo={g.fern} groups={Math.round(55 * k)} per={14} spread={5} size={1.5} seed={1} />
-      <Groves geo={g.daisy} groups={Math.round(20 * k)} per={35} spread={4} size={1} seed={2} />
-      <Groves geo={g.bell} groups={Math.round(18 * k)} per={22} spread={3} size={1.1} seed={3} />
       <Groves geo={g.shroom} groups={Math.round(16 * k)} per={9} spread={2} size={1.2} seed={4} />
       <Groves geo={g.pale} groups={Math.round(22 * k)} per={12} spread={1.5} size={0.6} seed={5} />
       {BOUNCE.map(([x, z]) => (

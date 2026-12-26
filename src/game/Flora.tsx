@@ -1,6 +1,4 @@
-import { MODEL_TREES } from "./Nature";
-import { SPECIES, LEAF_SHAPE, makeTree } from "./trees";
-import { barkMaterial, sprigMaterial, sprigCluster, wind } from "./gfx/foliageTextures";
+import { sprigMaterial, sprigCluster } from "./gfx/foliageTextures";
 import { cloverGeometry, broadleafGeometry, grassHeadGeometry, ivyRockGeometry } from "./gfx/plants";
 import { terraceHeight, MESA_POINTS } from "./world";
 // Растения и объекты поверхности: инстансинг по чанкам с отсечением по дистанции.
@@ -13,7 +11,7 @@ import {
 } from "./gfx/geometry";
 import { trunkGeometry } from "./Foliage";
 import { rng, fbm2, noise3 } from "./noise";
-import { WORLD, TREES, ROCKS, LOGS, STUMP, POND, PUDDLE, ITEMS, SEEDS, BURROW_PORTALS, groundHeight, pathDistance, streamDistance, pondLevel, type TreeKind } from "./world";
+import { WORLD, ROCKS, LOGS, STUMP, POND, PUDDLE, ITEMS, SEEDS, BURROW_PORTALS, groundHeight, pathDistance, streamDistance, pondLevel } from "./world";
 
 export interface Place { x: number; y: number; z: number; ry?: number; rx?: number; rz?: number; s: number; sy?: number; tint?: string }
 
@@ -215,59 +213,6 @@ export function treeAssets() {
   return { birch, oak, pine, roots: roots(), needles: mergeGeometries(tiers) };
 }
 
-function ForestTrees({ graphics }: { graphics: string }) {
-  const quality = graphics === "low" ? 0.18 : graphics === "medium" ? 0.3 : graphics === "ultra" ? 0.8 : 0.5;
-  const assets = useMemo(() => {
-    const kinds = Object.keys(SPECIES) as TreeKind[];
-    return {
-      bark: barkMaterial(),
-      // по два варианта каждого вида, ближний и дальний уровни детализации
-      trees: kinds.flatMap((kind, i) => {
-        const l = SPECIES[kind].leaf;
-        const leaf = l ? sprigMaterial(LEAF_SHAPE[kind], l[0], l[1]) : null;
-        return [0, 1].map((v) => {
-          const seed = 100 + i * 10 + v;
-          return { kind, v, leaf, near: makeTree(kind, seed, quality), far: makeTree(kind, seed, quality, true) };
-        });
-      }),
-    };
-  }, [quality]);
-  useEffect(() => () => {
-    assets.bark.dispose();
-    assets.trees.forEach((t) => { t.leaf?.dispose(); [t.near, t.far].forEach((l) => { l.wood.dispose(); l.leaves?.dispose(); }); });
-  }, [assets]);
-  useFrame(({ clock }) => { wind.value = clock.elapsedTime; });
-
-  const lists = useMemo(() => {
-    const out: Record<string, Place[]> = {};
-    const rand = rng(555);
-    for (const t of TREES) {
-      if (t.hero || MODEL_TREES[t.kind]) continue;
-      const tint = ["#ffffff", "#e4f2c4", "#fff0cf", "#cfe6d4"][Math.floor(rand() * 4)];
-      (out[t.kind + Math.floor(rand() * 2)] ??= []).push({ x: t.x, y: groundHeight(t.x, t.z), z: t.z, ry: rand() * 6.28, s: t.s, tint });
-    }
-    return out;
-  }, []);
-  const far = graphics === "low" ? 110 : 190;
-  const lod = graphics === "low" ? 30 : graphics === "medium" ? 40 : graphics === "high" ? 52 : 68;
-  return (
-    <group>
-      {assets.trees.map((t) => {
-        const list = lists[t.kind + t.v] ?? [];
-        const heavy = graphics === "ultra" || graphics === "high";
-        return (
-          <group key={t.kind + t.v}>
-            <Scatter geo={t.near.wood} mat={assets.bark} list={list} maxDist={lod} shadows={graphics !== "low"} chunk={24} />
-            <Scatter geo={t.far.wood} mat={assets.bark} list={list} minDist={lod} maxDist={far} chunk={24} />
-            {t.near.leaves && t.leaf && <Scatter geo={t.near.leaves} mat={t.leaf} list={list} maxDist={lod} shadows={heavy} chunk={24} noAO />}
-            {t.far.leaves && t.leaf && <Scatter geo={t.far.leaves} mat={t.leaf} list={list} minDist={lod} maxDist={far} chunk={24} noAO />}
-          </group>
-        );
-      })}
-    </group>
-  );
-}
-
 // ── Камни, брёвна, пень: смешаны с землёй ────────────────────────────────
 function Solids() {
   const geos = useMemo(() => {
@@ -450,7 +395,6 @@ export function Flora({ graphics }: { graphics: string }) {
   return (
     <group>
       <GroundFlora graphics={graphics} />
-      <ForestTrees graphics={graphics} />
       <Solids />
       <Pond />
       <Picnic />

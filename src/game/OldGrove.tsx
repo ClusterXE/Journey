@@ -1,13 +1,11 @@
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { TREE, PLATFORMS, BLIGHTS } from "./blight";
+import { PLATFORMS, BLIGHTS } from "./blight";
 import { daisyGeometry, bellflowerGeometry } from "./gfx/geometry";
 import { groundHeight } from "./world";
 import { useGame } from "./store";
-import { sprigCluster, sprigMaterial } from "./gfx/foliageTextures";
 
-const BARK = "#5b4330";
 
 function Blight({ x, z, i }: { x: number; z: number; i: number }) {
   const clean = useGame((s) => !!s.flags[`blight${i}`]);
@@ -32,30 +30,13 @@ function Blight({ x, z, i }: { x: number; z: number; i: number }) {
 }
 
 export function OldGrove() {
-  const y = groundHeight(TREE.x, TREE.z);
   const top = PLATFORMS[PLATFORMS.length - 1];
   const heart = useRef<THREE.Mesh>(null);
-  const awake = useGame((s) => [0, 1, 2, 3].every((i) => s.flags[`blight${i}`]));
-  const crown = useMemo(() => sprigCluster(77, 60, 0.6, 0.75), []);
-  const dim = useMemo(() => sprigMaterial("oak", "#1c3416", "#5c7e30"), []);
-  const bright = useMemo(() => sprigMaterial("oak", "#3f7424", "#c4e66a"), []);
   useFrame(({ clock }) => {
     if (heart.current) heart.current.position.y = groundHeight(top.x, top.z) + top.h + 0.6 + Math.sin(clock.elapsedTime * 2) * 0.15;
   });
   return (
     <group>
-      {/* древо-прадед */}
-      <group position={[TREE.x, y, TREE.z]}>
-        <mesh position={[0, 8, 0]} castShadow receiveShadow><cylinderGeometry args={[1.6, 2.6, 17, 18]} /><meshStandardMaterial color={BARK} roughness={1} /></mesh>
-        {Array.from({ length: 7 }, (_, i) => (
-          <mesh key={i} rotation={[0, i * 0.9, 0]} position={[Math.cos(i * 0.9) * 2.6, 0, -Math.sin(i * 0.9) * 2.6]} castShadow>
-            <torusGeometry args={[1.5, 0.45, 8, 16, Math.PI]} /><meshStandardMaterial color={BARK} roughness={1} />
-          </mesh>
-        ))}
-        {Array.from({ length: 12 }, (_, i) => (
-          <mesh key={i} position={[Math.sin(i * 2.4) * (3 + (i % 3) * 1.5), 15 + (i % 4), Math.cos(i * 2.4) * (3 + (i % 3) * 1.5)]} rotation={[0, i, 0]} scale={3.4} geometry={crown} material={awake ? bright : dim} castShadow userData={{ noAO: true }} />
-        ))}
-      </group>
       {PLATFORMS.map((p, i) => (
         <mesh key={i} position={[p.x, groundHeight(p.x, p.z) + p.h - 0.15, p.z]} castShadow receiveShadow>
           <cylinderGeometry args={[p.r, p.r * 0.45, 0.3, 14]} /><meshStandardMaterial color={i % 2 ? "#c58a4a" : "#d9a866"} roughness={0.8} />

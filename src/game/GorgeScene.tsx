@@ -61,8 +61,6 @@ export function Gorge() {
     <group>
       <Edge geo={g.rock} n={130} off={HALF + 0.8} spread={2.5} size={1.3} seed={5} color="#6d7276" />
       <Edge geo={g.moss} n={120} off={HALF + 1.2} spread={4} size={1.2} seed={6} color="#4f7a34" />
-      <Edge geo={g.fern} n={420} off={HALF - 1.2} spread={3.5} size={1.5} seed={7} />
-      <Edge geo={g.daisy} n={600} off={1.8} spread={3.5} size={0.9} seed={8} />
       {/* вход: лиановая арка и водопады по бокам */}
       <group position={[0, baseY(-66), -66]}>
         <mesh><torusGeometry args={[6.4, 1.3, 8, 32, Math.PI]} /><meshStandardMaterial color="#38452f" roughness={1} flatShading /></mesh>

@@ -355,7 +355,7 @@ function reserved(x: number, z: number, pad: number) {
 }
 
 export const TREES: TreeDef[] = (() => {
-  const list: TreeDef[] = HERO_TREES.map(([x, z, s, hollow]) => ({ x, z, s, hollow, kind: "oak", hero: true }));
+  const list: TreeDef[] = HERO_TREES.map(([x, z, s, hollow]) => ({ x, z, s, hollow: false && hollow, kind: "oak", hero: true }));
   const rand = rng(2024);
   const b = WORLD.bounds;
   let tries = 0;

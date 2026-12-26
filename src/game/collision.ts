@@ -74,7 +74,7 @@ const NPC_BODY_R: Record<string, number> = { elder: 0.55, mila: 0.4, frog: 0.5, 
 const NPC_BODIES = Object.entries(NPC_BODY_R).map(([id, r]) => ({ x: NPC_SPOTS[id as keyof typeof NPC_SPOTS].x, z: NPC_SPOTS[id as keyof typeof NPC_SPOTS].z, r }));
 
 /** радиус ствола — общий для игрока, хищников и камеры */
-export const trunkRadius = (t: { kind: string; s: number }) => ({ oak: 0.25, maple: 0.22, birch: 0.23, willow: 0.22, pine: 0.75, spruce: 0.7, giant: 0.45, sapling: 0.1, snag: 0.6 } as Record<string, number>)[t.kind] * t.s;
+export const trunkRadius = (t: { kind: string; s: number }) => ({ oak: 0.32, maple: 0.27, birch: 0.3, willow: 0.27, pine: 0.37, spruce: 0.32, giant: 0.57, sapling: 0.12, snag: 0.22 } as Record<string, number>)[t.kind] * t.s;
 
 /**
  * Выталкивает крупное существо (лиса, змею) из деревьев, камней, брёвен и пня.

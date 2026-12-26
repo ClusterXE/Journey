@@ -3,17 +3,32 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { TREES, ROCKS, groundHeight, PATHS_CLEAR, type TreeKind } from "./world";
-import { WALL, trailDist } from "./trails";
+import { TREES, ROCKS, groundHeight, PATHS_CLEAR, pathDistance, streamDistance, type TreeKind } from "./world";
+import { WALL } from "./trails";
+import { TREE as OLD } from "./blight";
+import { cx as gorgeX } from "./gorge";
 import { photo } from "./gfx/materials";
 import { rng } from "./noise";
 import { refs } from "./store";
 
-export const MODEL_TREES: Partial<Record<TreeKind, number>> = { oak: 12, maple: 10, birch: 11, sapling: 4.5, giant: 22, willow: 10 };
+export const MODEL_TREES: Record<TreeKind, number> = { oak: 12, maple: 10, birch: 11, sapling: 4.5, giant: 22, willow: 10, pine: 14, spruce: 12, snag: 8 };
 const NAMES = ["tree", "tree_far", "bush", "rocks_a", "rocks_b", "stump", "debris", "flower", "celandine", "grass_a", "grass_b", "grass_c", "moss"] as const;
 type Name = (typeof NAMES)[number];
 interface Variant { parts: { geo: THREE.BufferGeometry; mat: THREE.Material }[]; h: number; r: number }
-type Place = { x: number; z: number; y: number; ry: number; s: number };
+type Place = { x: number; z: number; y: number; ry: number; s: number; w?: number };
+
+/** трава и листья освещаются «сверху» с обеих сторон, иначе изнанка стеблей чёрная */
+const lit = new WeakSet<THREE.Material>();
+function upLit(m: THREE.MeshStandardMaterial) {
+  if (lit.has(m) || /tree|searsia/.test(m.name)) return;
+  lit.add(m);
+  if (m.name.includes("grass_medium_01")) m.color.setRGB(2.1, 2.5, 1.6);
+  m.onBeforeCompile = function (sh, renderer) {
+    THREE.MeshStandardMaterial.prototype.onBeforeCompile.call(this, sh, renderer); // сохраняем DDGI
+    sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(mix((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, normal * faceDirection, 0.25));");
+  };
+  m.customProgramCacheKey = () => "plant-uplit";
+}
 
 /** каждый узел модели становится вариантом с опорой в начале координат */
 function variants(root: THREE.Object3D): Variant[] {
@@ -27,17 +42,31 @@ function variants(root: THREE.Object3D): Variant[] {
       geo.computeBoundingBox();
       box.union(geo.boundingBox!);
       const mat = m.material as THREE.MeshStandardMaterial;
-      if (mat.alphaTest > 0) mat.userData.plant = true;
+      if (mat.alphaTest > 0) {
+        mat.userData.plant = true;
+        mat.alphaTest = 0.18; // тонкие стебли не пропадают вдали
+        upLit(mat);
+      }
       parts.push({ geo, mat });
     });
     const c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+    const trunk = parts.find((p) => p.mat.name.includes("trunk"));
+    if (trunk) {
+      const a = trunk.geo.attributes.position;
+      let x = 0, z = 0, n = 0;
+      for (let i = 0; i < a.count; i++)
+        if (a.getY(i) < box.min.y + size.y * 0.08) { x += a.getX(i); z += a.getZ(i); n++; }
+      if (n) c.set(x / n, 0, z / n);
+    }
     parts.forEach((p) => p.geo.translate(-c.x, -box.min.y, -c.z));
     return { parts, h: size.y || 1, r: Math.max(size.x, size.z) / 2 || 1 };
   });
 }
 
+const dummy = new THREE.Object3D();
+
 /** поле копий: вблизи подробная модель, дальше упрощённая, за max ничего */
-function Field({ v, far, places, near, max = near, shadows = false }: { v: Variant[]; far?: Variant[]; places: Place[]; near: number; max?: number; shadows?: boolean }) {
+function Field({ v, far, places, near, max = near, shadows = false, hit = 0, sway = 0 }: { v: Variant[]; far?: Variant[]; places: Place[]; near: number; max?: number; shadows?: boolean; hit?: number; sway?: number }) {
   const levels = useMemo(() => [v, far].filter(Boolean).map((set, level) =>
     set!.map((variant, vi) => {
       const count = Math.max(1, Math.ceil(places.length / set!.length));
@@ -52,15 +81,29 @@ function Field({ v, far, places, near, max = near, shadows = false }: { v: Varia
       });
     })), [v, far, places, shadows]);
   const last = useRef("");
+  const close = useRef<{ q: Place; set: THREE.InstancedMesh[]; slot: number; t: number }[]>([]);
   useEffect(() => {
     last.current = "";
     return () => levels.flat(2).forEach((m) => m.dispose());
   }, [levels]);
-  useFrame(() => {
-    const p = refs.player, key = `${Math.floor(p.x / 6)},${Math.floor(p.z / 6)}`;
+  useFrame(({ clock }) => {
+    const p = refs.player, now = clock.elapsedTime, moving = Math.hypot(p.vx, p.vz) > 0.4 || !p.grounded;
+    for (const c of close.current) {
+      const age = now - c.t;
+      if (moving && age > 0.5 && Math.hypot(c.q.x - p.x, c.q.z - p.z) < hit * c.q.s + 0.45 && Math.abs(p.y - c.q.y) < 1.5) c.t = now;
+      else if (age > 1.6) continue;
+      const a = now - c.t, tilt = a < 1.5 ? Math.sin(a * 13) * sway * Math.exp(-a * 3) : 0;
+      dummy.position.set(c.q.x, c.q.y, c.q.z);
+      dummy.rotation.set(tilt, c.q.ry, tilt * 0.6);
+      dummy.scale.set(c.q.s * (c.q.w ?? 1), c.q.s, c.q.s * (c.q.w ?? 1));
+      dummy.updateMatrix();
+      for (const m of c.set) { m.setMatrixAt(c.slot, dummy.matrix); m.instanceMatrix.needsUpdate = true; }
+    }
+    const key = `${Math.floor(p.x / 6)},${Math.floor(p.z / 6)}`;
     if (key === last.current) return;
     last.current = key;
-    const o = new THREE.Object3D();
+    close.current = [];
+    const o = dummy;
     levels.forEach((set) => set.forEach((ms) => ms.forEach((m) => (m.count = 0))));
     places.forEach((q, i) => {
       const d = Math.hypot(q.x - p.x, q.z - p.z);
@@ -68,10 +111,12 @@ function Field({ v, far, places, near, max = near, shadows = false }: { v: Varia
       if (level < 0) return;
       const set = levels[level];
       o.position.set(q.x, q.y, q.z);
-      o.rotation.y = q.ry;
-      o.scale.setScalar(q.s);
+      o.rotation.set(0, q.ry, 0);
+      o.scale.set(q.s * (q.w ?? 1), q.s, q.s * (q.w ?? 1));
       o.updateMatrix();
-      set[i % set.length].forEach((m) => m.setMatrixAt(m.count++, o.matrix));
+      const ms = set[i % set.length];
+      if (sway && level === 0 && d < 10) close.current.push({ q, set: ms, slot: ms[0].count, t: -9 });
+      ms.forEach((m) => m.setMatrixAt(m.count++, o.matrix));
     });
     levels.flat(2).forEach((m) => (m.instanceMatrix.needsUpdate = true));
   });
@@ -105,7 +150,7 @@ export function Nature({ graphics }: { graphics: string }) {
     /** высота нормируется по первой модели набора */
     const at = (x: number, z: number, s: number, sink = 0.02): Place => ({ x, z, s, y: groundHeight(x, z) - sink * s, ry: r() * 6.28 });
     const spread = (n: number, name: Name, size: number, onPath = false, cluster = 1) => {
-      const out: Place[] = [], unit = size / lib[name][0].h;
+      const out: Place[] = [], unit = size / Math.max(...lib[name].map((v) => v.h)); // по самому высокому варианту
       for (let tries = 0; out.length < n * k && tries < n * 6; tries++) {
         const cx = r() * 146 - 73, cz = r() * 148 - 58;
         for (let i = 0; i < cluster; i++) {
@@ -116,19 +161,34 @@ export function Nature({ graphics }: { graphics: string }) {
       return out;
     };
     const tree = lib.tree[0].h;
+    const turf = (p: Place) => pathDistance(p.x, p.z) > 1.3 && streamDistance(p.x, p.z) > 2.5;
     return {
-      trees: TREES.filter((t) => !t.hero && MODEL_TREES[t.kind]).map((t) => at(t.x, t.z, (t.s * MODEL_TREES[t.kind]!) / tree)),
-      walls: [...WALL.map(([x, z]) => at(x, z, (1.8 + r()) / lib.bush[0].h, 0.1)), ...spread(350, "bush", 1.3).filter((p) => trailDist(p.x, p.z) > 3.5)],
+      trees: [
+        ...TREES.map((t) => at(t.x, t.z, (t.s * MODEL_TREES[t.kind]) / tree)),
+        { ...at(OLD.x, OLD.z, 26 / tree), w: 3 }, // древо-прадед
+      ],
+      // стена леса за краем карты
+      ring: Array.from({ length: Math.round(650 * k) }, (_, i) => {
+        const side = i % 3;
+        const x = side === 2 ? r() * 200 - 100 : (side ? 1 : -1) * (76 + r() * 46), z = side === 2 ? 97 + r() * 44 : r() * 170 - 60;
+        return at(x, z, (10 + r() * 12) / tree);
+      }),
+      walls: WALL.map(([x, z]) => at(x, z, (1.25 + r() * 0.3) / lib.rocks_a[0].r, 0.25)), // то, что не пускает, — камни
+      bushes: [...WALL.map(([x, z]) => at(x + r() - 0.5, z + r() - 0.5, (1.2 + r()) / lib.bush[0].h, 0.1)), ...spread(350, "bush", 1.3)],
+      gorge: Array.from({ length: Math.round(2200 * k) }, (_, i) => {
+        const z = -63 - r() * 76, x = gorgeX(z) + (i % 2 ? 1 : -1) * (1.6 + r() * 3.6);
+        return at(x, z, z < -77 && z > -91 ? 0 : (1.1 * (0.6 + r() * 0.5)) / Math.max(...lib.grass_a.map((v) => v.h)));
+      }),
       rocks: ROCKS.map((q) => at(q.x, q.z, (q.s * 1.15) / lib.rocks_a[0].r, 0.12)),
-      pebbles: spread(220, "rocks_b", 0.35, false, 3),
-      stumps: spread(45, "stump", 0.5),
-      debris: spread(400, "debris", 0.16, true),
-      flower: spread(320, "flower", 0.45, false, 4),
-      celandine: spread(900, "celandine", 0.32, false, 6),
-      grass_a: spread(5200, "grass_a", 0.5, false, 8),
-      grass_b: spread(1600, "grass_b", 0.6, false, 5),
-      grass_c: spread(2600, "grass_c", 0.09, true, 8),
-      moss: spread(1500, "moss", 0.12, false, 10),
+      pebbles: spread(220, "rocks_b", 0.45, false, 3),
+      stumps: spread(80, "stump", 0.9),
+      debris: spread(350, "debris", (0.8 * lib.debris[0].h) / (2 * lib.debris[0].r), true),
+      flower: spread(500, "flower", 0.6, false, 4),
+      celandine: spread(1400, "celandine", 0.45, false, 6),
+      grass_a: spread(26000, "grass_a", 2.0, true, 8).filter(turf),
+      grass_b: spread(9000, "grass_b", 1.4, true, 5).filter(turf),
+      grass_c: spread(5000, "grass_c", 0.22, true, 8),
+      moss: spread(3500, "moss", 0.25, false, 10),
     };
   }, [lib, k]);
 
@@ -136,18 +196,21 @@ export function Nature({ graphics }: { graphics: string }) {
   const sh = graphics === "high" || graphics === "ultra";
   return (
     <group>
-      <Field v={lib.tree} far={lib.tree_far} places={places.trees} near={26 * k + 6} max={graphics === "low" ? 90 : 170} shadows={sh} />
-      <Field v={lib.bush} places={places.walls} near={55} shadows={sh} />
-      <Field v={lib.rocks_a} places={places.rocks} near={140} shadows={sh} />
-      <Field v={lib.rocks_b} places={places.pebbles} near={45} />
-      <Field v={lib.stump} places={places.stumps} near={50} shadows={sh} />
-      <Field v={lib.debris} places={places.debris} near={20} />
-      <Field v={lib.flower} places={places.flower} near={28} />
-      <Field v={lib.celandine} places={places.celandine} near={24} />
-      <Field v={lib.grass_a} places={places.grass_a} near={26} />
-      <Field v={lib.grass_b} places={places.grass_b} near={30} />
-      <Field v={lib.grass_c} places={places.grass_c} near={16} />
-      <Field v={lib.moss} places={places.moss} near={14} />
+      <Field v={lib.tree} far={lib.tree_far} places={places.trees} near={26 * k + 6} max={graphics === "low" ? 90 : 170} shadows={sh} hit={0.04} sway={0.012} />
+      <Field v={lib.tree_far} places={places.ring} near={200} />
+      <Field v={lib.rocks_a} places={places.rocks} near={140} shadows={sh} hit={1} sway={0.025} />
+      <Field v={lib.rocks_a} places={places.walls} near={60} hit={1} sway={0.025} />
+      <Field v={lib.bush} places={places.bushes} near={50} shadows={sh} hit={0.7} sway={0.22} />
+      <Field v={lib.rocks_b} places={places.pebbles} near={45} hit={0.4} sway={0.18} />
+      <Field v={lib.stump} places={places.stumps} near={50} shadows={sh} hit={0.6} sway={0.06} />
+      <Field v={lib.debris} places={places.debris} near={20} hit={0.2} sway={0.5} />
+      <Field v={lib.flower} places={places.flower} near={28} hit={0.4} sway={0.4} />
+      <Field v={lib.celandine} places={places.celandine} near={24} hit={0.25} sway={0.45} />
+      <Field v={lib.grass_a} places={places.grass_a} near={20} hit={0.25} sway={0.5} />
+      <Field v={lib.grass_a} places={places.gorge} near={30} hit={0.25} sway={0.5} />
+      <Field v={lib.grass_b} places={places.grass_b} near={26} hit={0.25} sway={0.5} />
+      <Field v={lib.grass_c} places={places.grass_c} near={16} hit={0.15} sway={0.5} />
+      <Field v={lib.moss} places={places.moss} near={14} hit={0.15} sway={0.4} />
     </group>
   );
 }
