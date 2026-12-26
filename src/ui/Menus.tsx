@@ -6,6 +6,8 @@ import { useGame, refs } from "../game/store";
 import { WORLD, groundHeight } from "../game/world";
 import { playQuest } from "../game/audio";
 import { stage } from "../game/cine";
+// логотип из src/logo.svg; пока файла нет, остаётся текстовое название
+const logo = Object.values(import.meta.glob("../logo.svg", { eager: true, query: "?url", import: "default" }))[0] as string | undefined;
 
 export function resetRun(full: boolean) {
   const st = useGame.getState();
@@ -128,8 +130,8 @@ export function MainMenu() {
     <div className="absolute inset-0 z-20 overflow-hidden text-[#f4f2ec]">
       <div className="pointer-events-none absolute inset-0" style={{ background: "linear-gradient(90deg, rgba(4,8,6,0.55), rgba(4,8,6,0.1) 55%), radial-gradient(ellipse at 55% 45%, transparent 35%, rgba(0,0,0,0.6) 100%)" }} />
       <header className="absolute top-[15%] left-[10%] text-center drop-shadow-[0_3px_14px_rgba(0,0,0,0.9)] select-none">
-        <h1 className="kn-title text-[clamp(4rem,11vw,8.5rem)] leading-[0.82] font-bold tracking-[0.06em]">Pip</h1>
-        <div className="kn-title text-[clamp(1.4rem,3.4vw,2.6rem)] tracking-[0.3em]">Journey</div>
+        {logo ? <img src={logo} alt="Pip Journey" className="w-[min(34vw,460px)]" /> : <><h1 className="kn-title text-[clamp(4rem,11vw,8.5rem)] leading-[0.82] font-bold tracking-[0.06em]">Pip</h1>
+        <div className="kn-title text-[clamp(1.4rem,3.4vw,2.6rem)] tracking-[0.3em]">Journey</div></>}
       </header>
       <nav className="absolute bottom-[17%] left-[13%] flex flex-col items-start">
         {entries.map((e, i) => (

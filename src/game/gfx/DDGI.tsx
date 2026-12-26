@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
 import { ddgiUniforms, PROBE_GLSL, SAMPLE_GLSL, PROBES, SPACING, OFFSET, IRR_TILE, DIST_TILE, ATLAS_COLS, ATLAS_ROWS, MAX_PROBE_DIST } from "./ddgiShared";
 import { env, SUN_DIR, SUN_COLOR, SUN_INTENSITY } from "./env";
+import { day } from "../DaySky";
 import { groundHeight, terrainSplat, TREES, ROCKS, LOGS, STUMP, UNDER_Y } from "../world";
 import { cavePlan, caveFloor, caveField, CAVE_GLOWS, CAVE_LIGHTS } from "../cave";
 import { refs } from "../store";
@@ -172,6 +173,7 @@ vec3 rayDir(int i){
 const traceFrag = COMMON + SAMPLE_GLSL + /* glsl */ `
 uniform sampler3D uVox; uniform vec3 uVoxMin;
 uniform sampler2D uIrr, uDist, uSky;
+uniform float uSkyK;
 uniform vec3 uSunDir, uSunColor; uniform float uUnder;
 uniform vec3 uLPos[8]; uniform vec4 uLCol[8];
 out vec4 outColor;
@@ -199,7 +201,7 @@ bool trace(vec3 ro, vec3 rd, int steps, out float t, out vec4 vox, out vec3 n){
 
 vec3 sky(vec3 d){
   vec2 uv = vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5);
-  return min(textureLod(uSky, uv, 0.0).rgb, vec3(2.5));
+  return min(textureLod(uSky, uv, 0.0).rgb, vec3(2.5)) * uSkyK;
 }
 
 void main(){
@@ -299,7 +301,7 @@ export function DDGI() {
     const mk = (frag: string, u: Record<string, THREE.IUniform>) =>
       new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: quadVert, fragmentShader: frag, uniforms: { ...shared, ...u }, depthTest: false, depthWrite: false });
     const trace = mk(traceFrag, {
-      uVox: { value: null }, uVoxMin: { value: new THREE.Vector3() }, uIrr: { value: null }, uDist: { value: null }, uSky: { value: null },
+      uVox: { value: null }, uVoxMin: { value: new THREE.Vector3() }, uIrr: { value: null }, uDist: { value: null }, uSky: { value: null }, uSkyK: { value: 1 },
       uSunDir: { value: SUN_DIR }, uSunColor: { value: new THREE.Color(SUN_COLOR).multiplyScalar(SUN_INTENSITY) }, uUnder: { value: 0 },
       uLPos: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) },
       uLCol: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
@@ -352,6 +354,8 @@ export function DDGI() {
     u.uVox.value = sys.vox.front;
     u.uVoxMin.value.copy(sys.vox.min);
     u.uSky.value = env.sky;
+    u.uSkyK.value = 1 - day.night * 0.94;
+    u.uSunColor.value.copy(day.color).multiplyScalar(SUN_INTENSITY * day.light);
     u.uUnder.value = under ? 1 : 0;
     if (under) {
       // 7 ближайших источников + фонарик героя

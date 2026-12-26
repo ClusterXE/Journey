@@ -360,14 +360,14 @@ export const TREES: TreeDef[] = (() => {
   const b = WORLD.bounds;
   let tries = 0;
   // рощи и поляны: плотность задаёт шум, вид — место
-  while (list.length < 250 && tries++ < 14000) {
+  while (list.length < 340 && tries++ < 14000) {
     let x = lerp(b.x0 - 4, b.x1 + 4, rand()), z = lerp(-86, b.z1 + 4, rand());
     if (rand() < 0.35) {
       if (rand() < 0.65) x = (rand() < 0.5 ? -1 : 1) * lerp(68, 84, rand());
       else z = lerp(82, 96, rand());
     }
     const grove = fbm2(x * 0.055 + 7, z * 0.055);
-    if (grove < 0.36) continue; // поляна
+    if (grove < 0.3) continue; // поляна
     const core = Math.abs(x) < 30 && z < 44 && z > -80; // у троп только молодняк и тонкие стволы
     if (Math.abs(x) < 9 && z < -70) continue;
     if (reserved(x, z, 0.5)) continue;
@@ -456,3 +456,7 @@ export function terrainSplat(x: number, z: number, h: number, slope: number): Sp
   grass = Math.max(0, 1 - Math.max(dirt, rock, sand));
   return { grass, dirt, rock, sand, snow, wet, litter };
 }
+
+/** свободно ли место для зарослей: не на дороге, не в воде и не у жителей и построек */
+export const PATHS_CLEAR = (x: number, z: number) =>
+  pathDistance(x, z) > 2.6 && streamDistance(x, z) > 2.8 && !reserved(x, z, 1.5);

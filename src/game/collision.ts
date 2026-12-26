@@ -1,3 +1,4 @@
+import "./trails";
 import { rail } from "./gorge";
 // Столкновения на поверхности и в гротах.
 import { TREES, ROCKS, LOGS, STUMP, PROPS, NPC_SPOTS, WORLD, groundHeight, clamp } from "./world";

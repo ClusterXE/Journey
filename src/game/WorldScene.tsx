@@ -17,6 +17,9 @@ import { Villagers } from "./Villagers";
 import { Secrets } from "./Secrets";
 import { Forest } from "./Forest";
 import { Ground } from "./Ground";
+import { Trails } from "./TrailsScene";
+import { Enhance } from "./gfx/Enhance";
+const NIGHT_SKY = new THREE.Color("#3a5aa8"), NIGHT_GROUND = new THREE.Color("#0a1018");
 import { DaySky, day, updateDay } from "./DaySky";
 import { OldGrove } from "./OldGrove";
 import { Gorge } from "./GorgeScene";
@@ -206,11 +209,16 @@ function Atmosphere({ graphics, surface, cave }: { graphics: string; surface: Re
     const y = groundHeight(x, z);
     updateDay(st.clock.elapsedTime);
     l.color.copy(day.color);
+    st.gl.toneMappingExposure = 1.05 - (under ? 0 : day.night * 0.25);
+    if (hemi.current) {
+      hemi.current.color.set("#bcd4ff").lerp(NIGHT_SKY, under ? 0 : day.night);
+      hemi.current.groundColor.set("#5a5232").lerp(NIGHT_GROUND, under ? 0 : day.night);
+    }
     l.position.set(x + SUN_DIR.x * 50, y + SUN_DIR.y * 50, z + SUN_DIR.z * 50);
     l.target.position.set(x, y, z);
     l.target.updateMatrixWorld();
     l.intensity = under ? 0 : SUN_INTENSITY * day.light;
-    scene.environmentIntensity = under ? 0.05 : 0.8 - day.night * 0.6;
+    scene.environmentIntensity = under ? 0.05 : 0.8 - day.night * 0.75;
     scene.backgroundIntensity = under ? 0 : 1;
     const fog = scene.fog as THREE.Fog | null;
     if (fog) {
@@ -218,10 +226,10 @@ function Atmosphere({ graphics, surface, cave }: { graphics: string; surface: Re
       fog.near = under ? 9 : 40;
       fog.far = under ? 60 : 430;
     }
-    if (hemi.current) hemi.current.intensity = under ? 1.15 : 0.4 + day.night * 0.35;
+    if (hemi.current) hemi.current.intensity = under ? 1.15 : 0.4 - day.night * 0.1;
     // тёплый «свет грибов» рядом с героем, чтобы в норах всё читалось
     if (lantern.current) {
-      lantern.current.intensity = under ? (useGame.getState().dialogue ? 9 : 4.5) : 0;
+      lantern.current.intensity = under ? (useGame.getState().dialogue ? 9 : 4.5) : day.night * 1.5;
       lantern.current.position.set(p.x + 0.8, p.y + 2.4, p.z + 0.6);
     }
   });
@@ -229,6 +237,7 @@ function Atmosphere({ graphics, surface, cave }: { graphics: string; surface: Re
   return (
     <>
       <DaySky />
+      <Enhance graphics={graphics} />
       <fog attach="fog" args={["#8fa6ae", 40, 430]} />
       <hemisphereLight ref={hemi} args={["#bcd4ff", "#5a5232", 0.4]} />
       <pointLight ref={lantern} intensity={0} distance={13} color="#ffcf94" />
@@ -268,6 +277,7 @@ export function World({ graphics }: { graphics: string }) {
         <Secrets />
         <Forest graphics={graphics} />
         <Ground graphics={graphics} />
+        <Trails graphics={graphics} />
         <OldGrove />
         <Gorge />
         <Horizon graphics={graphics} />
