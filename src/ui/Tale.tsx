@@ -1,3 +1,4 @@
+import { KeyHints } from "./kena";
 // Рисованный пролог: история родителей Пипа
 import { useEffect, useState } from "react";
 import { useGame } from "../game/store";
@@ -68,8 +69,8 @@ export function Tale() {
     return () => { clearTimeout(t); window.removeEventListener("keydown", h, true); };
   });
   return (
-    <div className="rj absolute inset-0 z-40 flex flex-col items-center justify-center gap-4 bg-[#1a140d] p-4 text-[#f3ead2]" onClick={next}>
-      <svg key={n} viewBox="0 0 800 450" className="tale-page max-h-[70vh] w-full max-w-4xl rounded-md">
+    <div className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-4 bg-black p-4 text-[#eceae4]" onClick={next}>
+      <svg key={n} viewBox="0 0 800 450" className="tale-page max-h-[66vh] w-full max-w-4xl">
         <filter id="ink"><feTurbulence baseFrequency="0.035" numOctaves="2" /><feDisplacementMap in="SourceGraphic" scale="7" /></filter>
         <g filter="url(#ink)" stroke="#2a1a0e" strokeWidth="2.5">
           <rect width="800" height="450" fill={page.sky} />
@@ -79,9 +80,9 @@ export function Tale() {
           {page.actors.map((a, i) => <Mouse key={i} a={a} i={i} />)}
         </g>
       </svg>
-      <h2 className="text-2xl text-[#ffc247]">{page.title}</h2>
-      <p className="max-w-2xl text-center text-lg italic">{page.text}</p>
-      <small className="opacity-60">Пробел — дальше · Esc — пропустить историю</small>
+      <h2 className="kn-title text-2xl text-[#a9dcf2]">{page.title}</h2>
+      <p className="kn-title max-w-3xl text-center text-xl leading-relaxed">{page.text}</p>
+      <KeyHints className="absolute right-[4%] bottom-[4%]" items={[{ k: "␣", label: "Дальше", on: next }, { k: "Esc", label: "Пропустить", on: end }]} />
     </div>
   );
 }

@@ -6,7 +6,7 @@ import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { refs, useGame, objectiveFor } from "./store";
-import { groundHeight, BURROW_PORTALS, GNAW_SPOTS, SEEDS, ITEMS, NPC_SPOTS, PLACES, RACE_POINTS, RACE_LIMIT, POND, grassDensity, streamDistance } from "./world";
+import { groundHeight, terraceHeight, BURROW_PORTALS, GNAW_SPOTS, SEEDS, ITEMS, NPC_SPOTS, PLACES, RACE_POINTS, RACE_LIMIT, POND, grassDensity, streamDistance } from "./world";
 import { caveFloor as burrowFloor, caveSdf, LAKE } from "./cave";
 import { collide, collideCave, cameraFreeFraction } from "./collision";
 import { playStep, playJump, playGnaw, playPickup, playQuest, playHurt } from "./audio";
@@ -17,6 +17,10 @@ const WIND_RECOVER = 30; // порог сил, после которого сн�
 const WIND_RECOVER_HELD = 50; // если Shift всё ещё зажат — ждём дольше, чтобы не «качало» между шагом и бегом
 const camTarget = new THREE.Vector3();
 const camPos = new THREE.Vector3();
+const FLIP_TIME = 0.55;
+export const ROLL_TIME = 0.6;
+/** минимальный перепад высоты «откуда прыгнул → куда приземлился» для переката, м */
+const ROLL_DROP = 0.8;
 const PICKUP: Record<string, string> = { acorn: "Жёлудь", crystal: "Кристалл грота", trinket: "Диковинка" };
 
 interface Interact { kind: string; id: string; x: number; y: number; z: number; label: string }
@@ -69,9 +73,11 @@ export function Player({ furLevel }: { furLevel: string }) {
         if (p.grounded && useGame.getState().phase === "playing" && !useGame.getState().dialogue) {
           p.vy = p.sneaking ? 5 : 6.8;
           p.grounded = false;
+          p.takeoffY = p.y;
+          p.jumped = true;
           playJump();
         } else if (!e.repeat && !p.doubled && useGame.getState().phase === "playing" && !useGame.getState().dialogue) {
-          p.vy = 7.5; p.doubled = true; playJump();
+          p.vy = 7.5; p.doubled = true; p.flipT = 0.001; playJump();
         }
         e.preventDefault();
       }
@@ -261,6 +267,21 @@ export function Player({ furLevel }: { furLevel: string }) {
       nx = c.x; nz = c.z;
     }
 
+    // уступы террас непроходимы пешком: их нужно перепрыгнуть
+    if (!p.underground && !inDialogue) {
+      const wall = (tx: number, tz: number) => {
+        const rise = groundHeight(tx, tz) - p.y;
+        const run = Math.hypot(tx - p.x, tz - p.z);
+        if (rise <= (p.grounded ? Math.max(0.04, run * 1.35) : 0.2 + Math.max(0, p.vy) * dt)) return false;
+        return Math.abs(terraceHeight(tx, tz) - terraceHeight(p.x, p.z)) > 0.02;
+      };
+      if (wall(nx, nz)) {
+        if (!wall(nx, p.z)) { nz = p.z; p.vz = 0; }
+        else if (!wall(p.x, nz)) { nx = p.x; p.vx = 0; }
+        else { nx = p.x; nz = p.z; p.vx = p.vz = 0; }
+      }
+    }
+
     let floorY = p.underground ? burrowFloor(nx, nz) : groundHeight(nx, nz);
     if (!p.underground)
       for (const f of PLATFORMS) {
@@ -274,6 +295,25 @@ export function Player({ furLevel }: { furLevel: string }) {
     else p.grounded = ny - floorY < 0.05;
 
     p.x = nx; p.z = nz; p.y = ny;
+    // переворот в воздухе и перекат: перекат — только если прыгали с возвышенности
+    if (p.flipT > 0) p.flipT = p.grounded ? 0 : Math.min(1, p.flipT + dt / FLIP_TIME);
+    if (p.grounded) {
+      if (!wasGrounded) {
+        if (p.doubled && p.jumped && p.takeoffY - p.y >= ROLL_DROP) {
+          p.rollT = ROLL_TIME;
+          playStep(false, p.underground);
+        }
+        p.doubled = false;
+        p.jumped = false;
+      }
+      p.takeoffY = p.y;
+    }
+    if (p.rollT > 0) {
+      p.rollT = Math.max(0, p.rollT - dt);
+      // инерция переката несёт вперёд
+      const push = 5 * (p.rollT / ROLL_TIME);
+      if (p.speed < push) { p.vx = Math.sin(p.yaw) * push; p.vz = Math.cos(p.yaw) * push; }
+    }
     // в дупле и бревне крысёнка не видно — как в густой траве
     p.inGrass = !p.underground ? (hidden ? 1 : grassDensity(p.x, p.z)) : 0;
 
@@ -372,9 +412,12 @@ export function Player({ furLevel }: { furLevel: string }) {
           if (n === 3) st.set({ hearts: 12, toast: "Все кротята дома! Здоровье восстановлено" });
         } else if (cur.kind === "seed") {
           refs.collectedSeeds.add(cur.id);
-          st.addSeed(); playPickup(); st.heal(2);
-          st.set({ toast: `Семечко ${st.seeds + 1}/${st.seedsTotal} — здоровье +1 сердце` });
-          if (st.seeds + 1 >= 3 && st.quest === 3) { playQuest(); st.set({ toast: "Мила будет довольна! Иди к ручью, к лягушке Ква" }); }
+          st.addSeed(); playPickup();
+          const n = st.seeds + 1;
+          if (n % 4 === 0) st.heal(2);
+          if (n === 1) st.set({ card: { title: "Первое семечко", icon: "seed" } });
+          st.set({ toast: n % 4 === 0 ? `Семечко ${n}/${st.seedsTotal} — здоровье +1 сердце` : `Семечко ${n}/${st.seedsTotal}` });
+          if (n >= 3 && st.quest === 3) { playQuest(); st.set({ toast: "Мила будет довольна! Иди к ручью, к лягушке Ква" }); }
         } else if (cur.kind === "portalDown") {
           const portal = BURROW_PORTALS.find((q) => q.id === cur.id)!;
           p.underground = true; p.x = portal.bottom.x; p.z = portal.bottom.z;

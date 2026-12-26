@@ -80,7 +80,7 @@ function Overlays() {
 export default function App() {
   const phase = useGame((s) => s.phase);
   const graphics = useGame((s) => s.graphics);
-  const paused = useGame((s) => s.menu !== null || s.mini);
+  const paused = useGame((s) => s.menu !== null || s.mini || s.tutorial !== null);
   const max = graphics === "low" ? 0.75 : graphics === "medium" ? 1 : graphics === "high" ? 1.35 : 1.5;
   const dpr = Math.min(max, window.devicePixelRatio || 1);
 

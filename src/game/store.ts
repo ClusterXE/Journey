@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { Emote } from "./models/ratRig";
+import { SEEDS } from "./world";
 
 export type Phase = "menu" | "intro" | "playing" | "dead" | "victory";
 export type Graphics = "low" | "medium" | "high" | "ultra";
@@ -65,6 +66,13 @@ interface GameState {
   invertY: boolean;
   mapNorth: boolean;
   hudMin: boolean;
+  miniMap: boolean;
+  compass: boolean;
+  hints: boolean; // карточки обучения
+  difficulty: number; // 0 сказка, 1 проводник, 2 опытный, 3 мастер
+  won: boolean;
+  tutorial: number | null; // страница обучения
+  card: { title: string; icon: string } | null; // карточка находки
   menu: number | null; // вкладка меню паузы
   cinBar: boolean; // cinematic bars
   tale: boolean; // рисованный пролог
@@ -106,7 +114,7 @@ export const useGame = create<GameState>((set, get) => ({
   threatDir: null,
   quest: 0,
   seeds: 0,
-  seedsTotal: 5,
+  seedsTotal: SEEDS.length,
   acorns: 0,
   crystals: 0,
   trinkets: 0,
@@ -127,15 +135,23 @@ export const useGame = create<GameState>((set, get) => ({
   invertY: false,
   mapNorth: true,
   hudMin: false,
+  miniMap: true,
+  compass: true,
+  hints: true,
+  difficulty: 1,
+  won: false,
+  tutorial: null,
+  card: null,
   cinBar: false,
   tale: false,
   introLine: 0,
 
   set: (p) => set(p),
   damage: (halves) => {
-    const { hearts, phase } = get();
+    const { hearts, phase, difficulty } = get();
     if (phase !== "playing") return;
-    const nh = Math.max(0, hearts - halves);
+    const dmg = difficulty === 0 ? Math.ceil(halves / 2) : halves + (difficulty >= 2 ? difficulty - 1 : 0);
+    const nh = Math.max(0, hearts - dmg);
     set({ hearts: nh });
     if (nh <= 0) {
       set({ phase: "dead", deaths: get().deaths + 1, chased: false, detection: 0 });
@@ -170,10 +186,12 @@ export const useGame = create<GameState>((set, get) => ({
       let quest = get().quest;
       if (d.onDone === "metElder" && quest === 0) quest = 1;
       if (d.onDone === "metMila" && quest === 2) quest = 3;
+      if (quest === 3 && get().seeds >= 3) quest = 4; // семечки уже набраны заранее
       if (d.onDone === "metFrog") quest = Math.max(quest, 4);
       if (d.onDone === "metSparrow" && quest < 5) quest = 5;
       if (d.onDone === "playPim") set({ mini: true });
       if (d.onDone?.startsWith("done_")) set({ hearts: 12, stamina: 100, toast: "Задание выполнено: здоровье восстановлено" });
+      if (d.onDone && /^met[A-Z]/.test(d.onDone) && !get().flags[d.onDone]) set({ card: { title: d.npcName, icon: d.npcId } });
       set({ dialogue: null, cinBar: false, flags, quest });
       refs.talking = null;
     }
@@ -195,7 +213,10 @@ export const refs = {
     yaw: Math.PI,
     pitch: -0.32,
     doubled: false,
-    rollT: 0,
+    jumped: false,
+    takeoffY: 0,
+    flipT: 0, // 0..1 — переворот при двойном прыжке
+    rollT: 0, // секунды переката после приземления
     speed: 0,
     grounded: true,
     underground: false,
@@ -236,7 +257,7 @@ export const QUESTS = [
   { title: "Поговори со Старейшиной", desc: "Старый Мых ждёт у домашней норы. Нажми E рядом с ним." },
   { title: "Прогрызи завал", desc: "В норе завал из веток. Подойди и держи F, чтобы грызть." },
   { title: "Найди Милу", desc: "Полевая мышь Мила прячется у полого ствола в лесу." },
-  { title: "Собери 3 семечка", desc: "Семечки светятся золотом. E — подобрать. Осторожно: лисы!" },
+  { title: "Собери 3 семечка", desc: "Семечки прячутся в траве и под корнями — присматривайся. E — подобрать. Осторожно: лисы!" },
   { title: "Перейди ручей", desc: "У ручья живёт лягушка Ква. Поговори с ней — подскажет брод." },
   { title: "Дойди до подножия", desc: "Воробей у тропы укажет путь. Горы ждут на севере." },
   { title: "Порог гор", desc: "Осмотрись у конца тропы. Дальше — вторая глава." },

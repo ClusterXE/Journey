@@ -1,8 +1,13 @@
-// Процедурные деревья: ствол с корой и ветвями + крона из листовых пучков на концах веток
+// Процедурные деревья: ствол с ветвями и корнями + крона из карточек-веточек на концах веток (2 уровня детализации)
 import * as THREE from "three";
-import { paint, blade, leafClusterGeometry, mergeGeometries } from "./gfx/geometry";
+import { paint, mergeGeometries } from "./gfx/geometry";
+import { sprigCluster, type LeafShape } from "./gfx/foliageTextures";
 import { rng, noise3 } from "./noise";
 import type { TreeKind } from "./world";
+
+export const LEAF_SHAPE: Record<TreeKind, LeafShape> = {
+  oak: "oak", maple: "maple", birch: "birch", willow: "willow", pine: "needle", spruce: "needle", giant: "oak", sapling: "birch", snag: "oak",
+};
 
 interface Spec { h: number; r: number; bark: [string, string]; leaf?: [string, string]; size: number; n: number; from: number; len: number; rise: number; puff: number; flat?: number; hang?: number; cone?: boolean }
 export const SPECIES: Record<TreeKind, Spec> = {
@@ -20,8 +25,8 @@ export const SPECIES: Record<TreeKind, Spec> = {
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 /** изогнутая сужающаяся ветка с бороздами коры */
-function limb(pts: THREE.Vector3[], r0: number, r1: number, kind: TreeKind, radial: number) {
-  const curve = new THREE.CatmullRomCurve3(pts), seg = 10;
+function limb(pts: THREE.Vector3[], r0: number, r1: number, kind: TreeKind, radial: number, seg = 10) {
+  const curve = new THREE.CatmullRomCurve3(pts);
   const g = new THREE.TubeGeometry(curve, seg, 1, radial);
   const p = g.attributes.position, v = V(0, 0, 0);
   for (let i = 0; i < p.count; i++) {
@@ -32,32 +37,37 @@ function limb(pts: THREE.Vector3[], r0: number, r1: number, kind: TreeKind, radi
     p.setXYZ(i, v.x, v.y, v.z);
   }
   g.computeVertexNormals();
-  const [a, b] = SPECIES[kind].bark, dark = new THREE.Color(a), light = new THREE.Color(b), moss = new THREE.Color("#4f702a"), ink = new THREE.Color("#2a241e");
+  const [a, b] = SPECIES[kind].bark, dark = new THREE.Color(a), light = new THREE.Color(b), moss = new THREE.Color("#4f702a");
   return paint(g, (x, y, z, _n, col) => {
     col.copy(dark).lerp(light, noise3(x * 6, y * 1.2, z * 6));
-    if (kind === "birch" && noise3(x * 2, y * 5, z * 2) > 0.68) col.copy(ink);
     if (y < 2.5 && noise3(x * 2.3, y * 2, z * 2.3) > 0.45 + y * 0.12) col.lerp(moss, 0.75);
   });
 }
 
-export function makeTree(kind: TreeKind, seed: number, quality: number) {
-  const s = SPECIES[kind], r = rng(seed), radial = quality < 0.6 ? 7 : 12;
+export function makeTree(kind: TreeKind, seed: number, quality: number, far = false) {
+  const s = SPECIES[kind], r = rng(seed), radial = far ? 5 : quality < 0.6 ? 8 : 14;
+  const seg = far ? 5 : 14;
   const bend = () => (r() - 0.5) * s.h * 0.08;
   const top = V(bend(), s.h, bend());
   const trunk = [V(0, -0.3, 0), V(bend() * 0.5, s.h * 0.35, bend() * 0.5), V(bend(), s.h * 0.7, bend()), top];
   const curve = new THREE.CatmullRomCurve3(trunk);
-  const wood = [limb(trunk, s.r, s.r * 0.18, kind, radial + 4)];
+  const wood = [limb(trunk, s.r, s.r * 0.18, kind, radial + 4, far ? 8 : 24)];
   // корни
-  for (let i = 0; i < 6; i++) {
-    const a = i * 1.05 + r(), d = s.r * (1.8 + r());
-    wood.push(limb([V(0, s.r * 0.9, 0), V(Math.cos(a) * d * 0.6, s.r * 0.25, Math.sin(a) * d * 0.6), V(Math.cos(a) * d, -0.25, Math.sin(a) * d)], s.r * 0.42, 0.03, kind, 6));
+  for (let i = 0; i < 7; i++) {
+    const a = i * 0.9 + r(), d = s.r * (1.8 + r() * 1.3);
+    const g = limb([V(0, s.r * 1.1, 0), V(Math.cos(a) * d * 0.55, s.r * 0.3, Math.sin(a) * d * 0.55), V(Math.cos(a + 0.2) * d, -0.3, Math.sin(a + 0.2) * d)], s.r * 0.42, 0.03, kind, far ? 4 : 7, far ? 4 : 10);
+    if (!far || i % 2 === 0) wood.push(g);
   }
   const leaves: THREE.BufferGeometry[] = [];
-  const count = Math.round((s.size ? 110 : 0) * quality);
+  const full = Math.round(10 + 18 * quality);
+  const count = far ? Math.max(5, Math.round(full * 0.42)) : full;
+  const grow = far ? 1.45 : 1;
   const puff = (at: THREE.Vector3, rad: number, i: number) => {
     if (!s.leaf) return;
-    const g = leafClusterGeometry(seed + i * 17, count, s.size / Math.sqrt(quality), s.leaf[0], s.leaf[1]);
-    g.scale(rad, rad * (s.flat ?? 0.8), rad);
+    const small = kind === "sapling";
+    const g = sprigCluster(seed + i * 17, small ? Math.ceil(count * 0.6) : count, (s.cone ? 0.95 : 0.82) * grow, s.flat ?? 0.8);
+    const k = rad * (small ? 1.15 : 1.12);
+    g.scale(k, k, k);
     g.translate(at.x, at.y, at.z);
     leaves.push(g);
   };
@@ -67,38 +77,27 @@ export function makeTree(kind: TreeKind, seed: number, quality: number) {
     const len = s.len * taper, base = curve.getPointAt(u), dir = V(Math.cos(a), 0, Math.sin(a));
     const mid = base.clone().addScaledVector(dir, len * 0.55).add(V(0, len * s.rise * 0.6, 0));
     const end = base.clone().addScaledVector(dir, len).add(V(0, len * s.rise, 0));
-    wood.push(limb([base, mid, end], s.r * 0.32 * (1.15 - u * 0.6), s.r * 0.04, kind, 6));
+    wood.push(limb([base, mid, end], s.r * 0.32 * (1.15 - u * 0.6), s.r * 0.04, kind, far ? 4 : 7, seg));
+    // мелкие сучья
+    if (!far && quality >= 0.45)
+      for (const side of [-1, 1]) {
+        const b = base.clone().lerp(mid, 1.1);
+        const t = b.clone().add(V(Math.cos(a + side * 1.1) * len * 0.3, len * 0.18, Math.sin(a + side * 1.1) * len * 0.3));
+        wood.push(limb([b, b.clone().lerp(t, 0.5).add(V(0, len * 0.04, 0)), t], s.r * 0.07, s.r * 0.015, kind, 4, 5));
+        if (side > 0 && !s.cone) puff(t, s.puff * 0.55, i + 70);
+      }
     puff(end, s.puff * taper, i);
     if (!s.cone && s.leaf) puff(mid.clone().add(V(0, s.puff * 0.35, 0)), s.puff * 0.7, i + 40);
+    // у ивы — свисающие плети
     if (s.hang && s.leaf)
-      for (let k = 0; k < 9 * quality; k++) {
+      for (let k = 0; k < (far ? 2 : 5); k++) {
         const x = end.x + (r() - 0.5) * 2.6, z = end.z + (r() - 0.5) * 2.6, l = s.hang * (0.6 + r() * 0.7);
-        leaves.push(blade([[x, end.y, z], [x + dir.x * 0.4, end.y - l * 0.5, z + dir.z * 0.4], [x + dir.x * 0.3, end.y - l, z + dir.z * 0.3]], 0.16, s.leaf[0], s.leaf[1], 6));
+        const g = sprigCluster(seed + i * 31 + k, far ? 5 : 9, 0.9 * grow, 1);
+        g.scale(0.75, l * 0.55, 0.75);
+        g.translate(x, end.y - l * 0.5, z);
+        leaves.push(g);
       }
   }
   puff(top, s.puff * (s.cone ? 0.6 : 1), 99);
   return { wood: mergeGeometries(wood), leaves: leaves.length ? mergeGeometries(leaves) : null };
-}
-
-/** ветер в листве: общий таймер, фаза зависит от положения дерева */
-export const wind = { value: 0 };
-export function leafMaterial() {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide });
-  m.onBeforeCompile = function (sh, renderer) {
-    THREE.MeshStandardMaterial.prototype.onBeforeCompile.call(this, sh, renderer); // сохраняем DDGI
-    sh.uniforms.uWind = wind;
-    sh.vertexShader = "uniform float uWind;\n" + sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
-      #ifdef USE_INSTANCING
-        vec3 root = instanceMatrix[3].xyz;
-      #else
-        vec3 root = modelMatrix[3].xyz;
-      #endif
-      float ph = root.x * 0.17 + root.z * 0.23;
-      float gust = 0.6 + 0.4 * sin(uWind * 0.45 + ph);
-      transformed.x += (sin(uWind * 1.1 + ph + position.y * 0.3) * 0.12 + sin(uWind * 4.0 + position.x * 3.0 + position.z * 2.0) * 0.035) * gust;
-      transformed.z += cos(uWind * 0.9 + ph + position.x * 0.3) * 0.09 * gust;
-      transformed.y += sin(uWind * 3.2 + position.x * 2.5 + position.z * 3.1) * 0.03 * gust;`);
-  };
-  m.customProgramCacheKey = () => "leaf-wind";
-  return m;
 }

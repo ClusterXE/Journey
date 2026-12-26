@@ -1,4 +1,7 @@
-import { SPECIES, makeTree, leafMaterial, wind } from "./trees";
+import { SPECIES, LEAF_SHAPE, makeTree } from "./trees";
+import { barkMaterial, sprigMaterial, sprigCluster, wind } from "./gfx/foliageTextures";
+import { cloverGeometry, broadleafGeometry, grassHeadGeometry, ivyRockGeometry } from "./gfx/plants";
+import { terraceHeight, MESA_POINTS } from "./world";
 // Растения и объекты поверхности: инстансинг по чанкам с отсечением по дистанции.
 import { useEffect, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -9,13 +12,13 @@ import {
 } from "./gfx/geometry";
 import { trunkGeometry } from "./Foliage";
 import { rng, fbm2, noise3 } from "./noise";
-import { WORLD, TREES, ROCKS, LOGS, STUMP, POND, PUDDLE, ITEMS, BURROW_PORTALS, groundHeight, pathDistance, streamDistance, pondLevel, type TreeKind } from "./world";
+import { WORLD, TREES, ROCKS, LOGS, STUMP, POND, PUDDLE, ITEMS, SEEDS, BURROW_PORTALS, groundHeight, pathDistance, streamDistance, pondLevel, type TreeKind } from "./world";
 
 export interface Place { x: number; y: number; z: number; ry?: number; rx?: number; rz?: number; s: number; sy?: number; tint?: string }
 
 /** инстансы, разбитые на квадраты; дальние квадраты не рисуются */
-export function Scatter({ geo, mat, list, maxDist, shadows = false, chunk = 24 }: {
-  geo: THREE.BufferGeometry; mat: THREE.Material; list: Place[]; maxDist: number; shadows?: boolean; chunk?: number;
+export function Scatter({ geo, mat, list, maxDist, minDist = 0, shadows = false, chunk = 24, noAO = false }: {
+  geo: THREE.BufferGeometry; mat: THREE.Material; list: Place[]; maxDist: number; minDist?: number; shadows?: boolean; chunk?: number; noAO?: boolean;
 }) {
   const group = useMemo(() => {
     const cells = new Map<string, Place[]>();
@@ -39,15 +42,21 @@ export function Scatter({ geo, mat, list, maxDist, shadows = false, chunk = 24 }
       });
       m.castShadow = shadows;
       m.receiveShadow = true;
+      if (noAO) m.userData.noAO = true;
       m.computeBoundingSphere();
+      // центр квадрата по самим инстансам — общий для всех уровней детализации
+      m.userData.cx = arr.reduce((a, p) => a + p.x, 0) / arr.length;
+      m.userData.cz = arr.reduce((a, p) => a + p.z, 0) / arr.length;
       g.add(m);
     }
     return g;
-  }, [geo, mat, list, chunk, shadows]);
+  }, [geo, mat, list, chunk, shadows, noAO]);
   useFrame((st) => {
     for (const m of group.children as THREE.InstancedMesh[]) {
       const b = m.boundingSphere!;
-      m.visible = Math.hypot(b.center.x - st.camera.position.x, b.center.z - st.camera.position.z) - b.radius < maxDist;
+      const near = Math.hypot(m.userData.cx - st.camera.position.x, m.userData.cz - st.camera.position.z);
+      // minDist > 0 — дальний уровень детализации: сменяет ближний ровно на этой границе
+      m.visible = near >= minDist && (minDist > 0 ? near - b.radius < maxDist : near < maxDist);
     }
   });
   useEffect(() => () => group.children.forEach((m) => (m as THREE.InstancedMesh).dispose()), [group]);
@@ -61,7 +70,8 @@ function blocked(x: number, z: number) {
     Math.hypot(x - PUDDLE.x, z - PUDDLE.z) < PUDDLE.r + 2 ||
     BURROW_PORTALS.some((p) => Math.hypot(x - p.top.x, z - p.top.z) < 3) ||
     LOGS.some((l) => Math.hypot(x - l.x, z - l.z) < l.len / 2) ||
-    ITEMS.some((i) => !i.under && Math.hypot(x - i.x, z - i.z) < 0.9)
+    ITEMS.some((i) => !i.under && Math.hypot(x - i.x, z - i.z) < 0.9) ||
+    SEEDS.some((i) => !i.under && Math.hypot(x - i.x, z - i.z) < 0.8)
   );
 }
 
@@ -84,6 +94,29 @@ function clumps(seed: number, groups: number, per: number, spread: number, s: [n
   return out;
 }
 
+/** валуны и мох вдоль уступов — террасы читаются как скальные обнажения */
+function CliffDressing({ geo, mat, far }: { geo: THREE.BufferGeometry; mat: THREE.Material; far: number }) {
+  const list = useMemo(() => {
+    const rand = rng(909);
+    const out: Place[] = [];
+    for (const m of MESA_POINTS) {
+      for (let i = 0; i < m.r * 90 && out.length < 900; i++) {
+        const a = rand() * 6.283, d = rand() * (m.r + 2);
+        const x = m.x + Math.cos(a) * d, z = m.z + Math.sin(a) * d;
+        const gx = groundHeight(x + 0.35, z) - groundHeight(x - 0.35, z);
+        const gz = groundHeight(x, z + 0.35) - groundHeight(x, z - 0.35);
+        // только крутые участки новых уступов, не чаще чем раз в ~1.1 м
+        if (Math.hypot(gx, gz) < 0.62 || Math.abs(terraceHeight(x, z)) < 0.1 || blocked(x, z)) continue;
+        if (out.some((p) => Math.abs(p.x - x) < 1.1 && Math.abs(p.z - z) < 1.1)) continue;
+        const s = 0.35 + rand() * 0.45;
+        out.push({ x, z, y: groundHeight(x, z) - s * 0.3, ry: Math.atan2(gx, gz), rz: (rand() - 0.5) * 0.3, s });
+      }
+    }
+    return out;
+  }, []);
+  return <Scatter geo={geo} mat={mat} list={list} maxDist={far} shadows />;
+}
+
 function GroundFlora({ graphics }: { graphics: string }) {
   const q = graphics === "low" ? 0.4 : graphics === "medium" ? 0.65 : 1;
   const assets = useMemo(() => {
@@ -93,6 +126,8 @@ function GroundFlora({ graphics }: { graphics: string }) {
     return {
       veg, hard, glossy,
       fern: fernGeometry(), daisy: daisyGeometry(), bell: bellflowerGeometry(), twig: twigGeometry(),
+      clover: cloverGeometry(), broad: broadleafGeometry(), seedhead: grassHeadGeometry(), ivy: ivyRockGeometry(),
+      bush: sprigCluster(321, 26, 0.85, 0.7), bushMat: sprigMaterial("broad", "#1f3d16", "#6f9a34"),
       red: mushroomGeometry("#c22f22", true), orange: mushroomGeometry("#d98a28", false), brown: mushroomGeometry("#8a5a32", false),
       pebble: paint(rockGeometry(3, 2), (x, y, z, _n, c) => c.set("#6e6f6a").lerp(new THREE.Color("#a29c8c"), noise3(x * 3, y * 3, z * 3))),
     };
@@ -102,6 +137,10 @@ function GroundFlora({ graphics }: { graphics: string }) {
     const n = (v: number) => Math.round(v * q);
     return {
       fern: clumps(11, n(130), 4, 3.5, [0.7, 1.5], { path: 2.6, minZ: -62 }),
+      clover: clumps(21, n(260), 9, 2.4, [0.6, 1.25], { path: 1.3 }),
+      broad: clumps(22, n(150), 4, 2.2, [0.55, 1.3], { path: 1.9, minZ: -70 }),
+      seedhead: clumps(23, n(150), 6, 2.8, [0.8, 1.6], { path: 2 }),
+      bush: clumps(24, n(110), 3, 3, [0.6, 1.7], { path: 4, minZ: -62 }).map((p) => ({ ...p, y: p.y + p.s * 0.45 })),
       daisy: clumps(12, n(90), 8, 2.6, [0.55, 1.25]),
       bell: clumps(13, n(70), 6, 2.2, [0.7, 1.35]),
       twig: clumps(14, n(200), 3, 4, [0.5, 1.7], { path: 0.6, minZ: -84 }),
@@ -116,6 +155,11 @@ function GroundFlora({ graphics }: { graphics: string }) {
     <group>
       <Scatter geo={assets.fern} mat={assets.veg} list={lists.fern} maxDist={far + 8} shadows={graphics === "ultra" || graphics === "high"} />
       <Scatter geo={assets.daisy} mat={assets.veg} list={lists.daisy} maxDist={far} />
+      <Scatter geo={assets.clover} mat={assets.veg} list={lists.clover} maxDist={far * 0.7} noAO />
+      <Scatter geo={assets.broad} mat={assets.veg} list={lists.broad} maxDist={far} />
+      <Scatter geo={assets.seedhead} mat={assets.veg} list={lists.seedhead} maxDist={far * 0.75} noAO />
+      <Scatter geo={assets.bush} mat={assets.bushMat} list={lists.bush} maxDist={far + 20} shadows={graphics !== "low"} noAO />
+      <CliffDressing geo={assets.ivy} mat={assets.hard} far={far + 40} />
       <Scatter geo={assets.bell} mat={assets.veg} list={lists.bell} maxDist={far} />
       <Scatter geo={assets.twig} mat={assets.hard} list={lists.twig} maxDist={far * 0.75} />
       <Scatter geo={assets.red} mat={assets.glossy} list={lists.red} maxDist={far + 10} shadows />
@@ -175,15 +219,21 @@ function ForestTrees({ graphics }: { graphics: string }) {
   const assets = useMemo(() => {
     const kinds = Object.keys(SPECIES) as TreeKind[];
     return {
-      bark: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }),
-      leaf: leafMaterial(),
-      // по два варианта каждого вида
-      trees: kinds.flatMap((kind, i) => [0, 1].map((v) => ({ kind, v, ...makeTree(kind, 100 + i * 10 + v, quality) }))),
+      bark: barkMaterial(),
+      // по два варианта каждого вида, ближний и дальний уровни детализации
+      trees: kinds.flatMap((kind, i) => {
+        const l = SPECIES[kind].leaf;
+        const leaf = l ? sprigMaterial(LEAF_SHAPE[kind], l[0], l[1]) : null;
+        return [0, 1].map((v) => {
+          const seed = 100 + i * 10 + v;
+          return { kind, v, leaf, near: makeTree(kind, seed, quality), far: makeTree(kind, seed, quality, true) };
+        });
+      }),
     };
   }, [quality]);
   useEffect(() => () => {
-    assets.bark.dispose(); assets.leaf.dispose();
-    assets.trees.forEach((t) => { t.wood.dispose(); t.leaves?.dispose(); });
+    assets.bark.dispose();
+    assets.trees.forEach((t) => { t.leaf?.dispose(); [t.near, t.far].forEach((l) => { l.wood.dispose(); l.leaves?.dispose(); }); });
   }, [assets]);
   useFrame(({ clock }) => { wind.value = clock.elapsedTime; });
 
@@ -198,14 +248,18 @@ function ForestTrees({ graphics }: { graphics: string }) {
     return out;
   }, []);
   const far = graphics === "low" ? 110 : 190;
+  const lod = graphics === "low" ? 30 : graphics === "medium" ? 40 : graphics === "high" ? 52 : 68;
   return (
     <group>
       {assets.trees.map((t) => {
         const list = lists[t.kind + t.v] ?? [];
+        const heavy = graphics === "ultra" || graphics === "high";
         return (
           <group key={t.kind + t.v}>
-            <Scatter geo={t.wood} mat={assets.bark} list={list} maxDist={far} shadows={graphics !== "low"} chunk={32} />
-            {t.leaves && <Scatter geo={t.leaves} mat={assets.leaf} list={list} maxDist={far} shadows={graphics === "ultra" || graphics === "high"} chunk={32} />}
+            <Scatter geo={t.near.wood} mat={assets.bark} list={list} maxDist={lod} shadows={graphics !== "low"} chunk={24} />
+            <Scatter geo={t.far.wood} mat={assets.bark} list={list} minDist={lod} maxDist={far} chunk={24} />
+            {t.near.leaves && t.leaf && <Scatter geo={t.near.leaves} mat={t.leaf} list={list} maxDist={lod} shadows={heavy} chunk={24} noAO />}
+            {t.far.leaves && t.leaf && <Scatter geo={t.far.leaves} mat={t.leaf} list={list} minDist={lod} maxDist={far} chunk={24} noAO />}
           </group>
         );
       })}

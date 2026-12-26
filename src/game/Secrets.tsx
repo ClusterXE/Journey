@@ -45,7 +45,7 @@ export function Secrets() {
       {LOOT.filter((l) => !flags[l.id]).map((l) => (
         <mesh key={l.id} position={[l.x, groundHeight(l.x, l.z) + 0.2, l.z]} rotation={[0.3, l.x, 0.2]} castShadow>
           {l.id.startsWith("page") ? <boxGeometry args={[0.45, 0.03, 0.6]} /> : <dodecahedronGeometry args={[0.2]} />}
-          <meshStandardMaterial color={l.color} emissive={l.color} emissiveIntensity={0.25} />
+          <meshStandardMaterial color={l.color} roughness={0.7} />
         </mesh>
       ))}
     </group>

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { refs, useGame } from "./store";
 import { createRatRig, defaultInput, PALETTES } from "./models/ratRig";
+import { ROLL_TIME } from "./Player";
 
 // Пип: скелет + скиннинг, ходьба на задних лапах, галоп на четырёх при ускорении
 export function RatModel({ furLevel }: { furLevel: string }) {
@@ -43,13 +44,19 @@ export function RatModel({ furLevel }: { furLevel: string }) {
       inp.emote = mine ? line.emote ?? "explain" : line.react ?? (g.dialogue.index % 3 === 1 ? "nod" : "idle");
       inp.crouch = g.dialogue.npcId === "beetle" ? 0.65 : 0;
     }
+    const rolling = !staged && p.rollT > 0 ? 1 - p.rollT / ROLL_TIME : 0;
+    const flipping = !staged && p.flipT > 0 && p.flipT < 1 ? p.flipT : 0;
+    const u = flipping || rolling;
+    // группировка: поджать лапы и свернуться
+    inp.tuck = u ? Math.min(1, Math.sin(Math.PI * u) * 1.8) : 0;
     rat.update(dt, state.clock.elapsedTime, inp);
-    // приземление после двойного прыжка — перекат
-    if (p.doubled && p.grounded) { p.doubled = false; p.rollT = 0.45; }
-    p.rollT = Math.max(0, p.rollT - dt);
-    const a = p.rollT ? (1 - p.rollT / 0.45) * Math.PI * 2 : 0;
+    // сальто вперёд вокруг центра тела; перекат — вокруг низкой оси, спиной по земле
+    const e = u * u * (3 - 2 * u);
+    const a = e * Math.PI * 2;
+    const pivot = rolling ? 0.34 : 0.55;
+    const dip = rolling ? Math.sin(Math.PI * u) * 0.08 : 0;
     roll.current?.rotation.set(a, 0, 0);
-    roll.current?.position.set(0, 0.45 * (1 - Math.cos(a)), -0.45 * Math.sin(a));
+    roll.current?.position.set(0, pivot * (1 - Math.cos(a)) - dip, -pivot * Math.sin(a));
   });
 
   return <group ref={roll}><primitive object={rat.rig.group} /></group>;

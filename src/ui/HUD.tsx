@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Icon, HeartIcon, type IconName } from "./icons";
+import { Icon, HeartIcon, animalIcon, type IconName } from "./icons";
 import { useGame, QUESTS, refs, objectiveFor } from "../game/store";
 import { Tale } from "./Tale";
 import { MapView } from "./MiniMap";
-import { SideTasks, RaceTimer } from "./SidePanel";
+import { RaceTimer } from "./SidePanel";
+import { Ink, KeyHints, Cap, useMenuKeys } from "./kena";
 import { ITEMS, NPC_SPOTS } from "../game/world";
 import { voiceBlip } from "../game/audio";
 import { INTRO } from "../game/cine";
@@ -69,11 +70,9 @@ function Compass() {
   const dObj = wrap(angObj - yaw);
   const distObj = Math.hypot(obj.x - px, obj.z - pz);
   return (
-    <div className="pointer-events-none relative mx-auto" style={{ width: W, maxWidth: "92vw" }}>
-      <div className="relative h-11 overflow-hidden rounded-full bg-gradient-to-r from-transparent via-black/50 to-transparent">
-        {/* риски */}
-        <div className="absolute inset-0 opacity-30"
-          style={{ backgroundImage: "repeating-linear-gradient(90deg, rgba(255,255,255,0.5) 0 1px, transparent 1px 12px)" }} />
+    <div className="pointer-events-none relative mx-auto" style={{ width: W, maxWidth: "46vw" }}>
+      <div className="relative h-11 overflow-hidden" style={{ maskImage: "linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent)" }}>
+        <div className="absolute inset-x-0 top-1/2 h-px bg-white/40" />
         {/* кардиналы */}
         {cards.map((c) => {
           const d = wrap(c.yaw - yaw);
@@ -173,27 +172,21 @@ function IntroOverlay() {
   return (
     <div className="absolute inset-0 z-30" onClick={next}>
       <div className="intro-fade pointer-events-none absolute inset-0 bg-black" />
-      <div className="absolute top-0 right-0 left-0 h-[11vh] bg-black" />
-      <div className="absolute right-0 bottom-0 left-0 h-[11vh] bg-black" />
+      <div className="absolute top-0 right-0 left-0 h-[14vh] bg-black" />
+      <div className="absolute right-0 bottom-0 left-0 h-[17vh] bg-black" />
       {index < 2 && (
-        <div className="intro-title absolute top-[18vh] right-0 left-0 text-center text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.9)]">
-          <div className="text-xs font-bold tracking-[0.5em] text-amber-200 uppercase">Глава 1</div>
-          <div className="text-4xl font-black tracking-wide md:text-5xl">Отражение</div>
+        <div className="intro-title kn-title absolute top-[20vh] right-0 left-0 text-center text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.9)]">
+          <div className="text-lg tracking-[0.4em]">Глава 1</div>
+          <div className="text-5xl tracking-wide md:text-6xl">Отражение</div>
         </div>
       )}
       {text && (
-        <div className="absolute right-0 bottom-[12vh] left-0 px-6 text-center">
-          <div className="mb-1 text-xs font-black tracking-widest text-amber-300 uppercase">{who}</div>
-          <p className="mx-auto max-w-2xl text-sm leading-snug font-semibold text-white italic drop-shadow-[0_2px_6px_rgba(0,0,0,1)] md:text-xl">{shown}</p>
+        <div className="absolute right-0 bottom-0 left-0 flex h-[17vh] flex-col items-center px-28 pt-2 text-center">
+          <div className="kn-title text-sm text-[#9fd8ee]">{who}</div>
+          <p className={`max-w-3xl text-[15px] leading-snug text-white md:text-lg ${narr ? "italic" : ""}`}>{shown}</p>
         </div>
       )}
-      <button
-        onClick={(e) => { e.stopPropagation(); refs.intro.skip = true; }}
-        className="absolute right-4 bottom-[3vh] rounded-full border border-white/25 px-4 py-1.5 text-xs font-bold text-white/70 hover:bg-white/10"
-      >
-        Пропустить [Q]
-      </button>
-      <div className="absolute bottom-[4vh] left-4 text-xs text-white/40">E / Пробел / клик — дальше</div>
+      <KeyHints className="absolute right-[3%] bottom-[3vh] !gap-3 text-white/70" items={[{ k: "Q", label: "Пропустить", on: () => (refs.intro.skip = true) }]} />
     </div>
   );
 }
@@ -232,37 +225,26 @@ function DialogueBox() {
   }, [dlg, done, finish, advance, choose]);
   if (!dlg || !line) return null;
   const isHero = line.speaker === "hero";
+  const next = () => {
+    if (!done) finish();
+    else if (!line.choices) advance();
+  };
   return (
-    <div className="pointer-events-auto absolute right-0 bottom-0 left-0 z-30 px-4 pb-[2vh]">
-      <div className="mx-auto max-w-3xl">
-        <div className="mb-2 flex items-center justify-between text-xs text-white/60">
-          <span>{dlg.index + 1} / {dlg.lines.length}</span>
-          <span className="italic">E / Пробел — дальше</span>
-        </div>
-        {line.choices && (
-          <div className="rj mb-2 flex flex-col items-end gap-2">
-            {line.choices.map(([say], i) => <button key={say} onClick={() => choose(i)} className="rj-slot px-5 py-2 text-[#f3ead2] hover:bg-white/20"><kbd className="rj-key">{i + 1}</kbd> {say}</button>)}
+    <div className="pointer-events-auto absolute inset-0 z-30" onClick={next}>
+      {line.choices && (
+        <Ink className="!absolute bottom-[18vh] left-1/2 w-[min(32rem,92vw)] -translate-x-1/2 text-[#f1efe8]" seed={61} bottom={3}>
+          <div className="flex flex-col items-center py-3">
+            {line.choices.map(([say], i) => (
+              <button key={say} onClick={(e) => { e.stopPropagation(); choose(i); }} className="kn-item px-6 py-1 text-xl"><Cap>{i + 1}</Cap> {say}</button>
+            ))}
           </div>
-        )}
-        <button
-          onClick={() => {
-            if (!done) finish();
-            else if (!line.choices) advance();
-          }}
-          className="w-full rj rounded-[2rem] border border-[#f3ead2]/25 bg-black/65 px-8 py-4 text-center"
-        >
-          <div className="mb-1 flex items-center justify-center gap-2">
-            <span
-              className="rounded-full px-3 py-1 text-xs font-black tracking-wide uppercase"
-              style={{ background: isHero ? "#6e5c50" : dlg.npcColor, color: "#14100c" }}
-            >
-              {isHero ? "Пип" : dlg.npcName}
-            </span>
-            {!done && <Icon name="volume" className="h-4 w-4 animate-pulse text-white/60" />}
-          </div>
-          <p className="min-h-[3rem] text-[15px] leading-relaxed text-amber-50 md:text-base">{shown}{done && <Icon name="triDown" className="mx-auto mt-1 block h-4 w-4 animate-bounce" />}</p>
-        </button>
+        </Ink>
+      )}
+      <div className="absolute right-0 bottom-0 left-0 flex h-[15vh] min-h-24 flex-col items-center px-4 pt-2 text-center sm:px-32">
+        <div className="kn-title text-sm" style={{ color: isHero ? "#d9b9a4" : dlg.npcColor }}>{isHero ? "Пип" : dlg.npcName}</div>
+        <p className="max-w-3xl text-[15px] leading-snug text-white md:text-lg">{shown}</p>
       </div>
+      {!line.choices && <KeyHints className="absolute right-[3%] bottom-[3vh] text-white/70" items={[{ k: "␣", label: done ? "Дальше" : "Пропустить", on: next }]} />}
     </div>
   );
 }
@@ -283,7 +265,7 @@ function TouchControls() {
   };
   const btn = "flex h-12 w-12 items-center justify-center rounded-full border border-white/25 bg-black/45 text-white/90 backdrop-blur active:bg-amber-400/60 font-black";
   return (
-    <div className="pointer-events-auto absolute right-3 bottom-28 z-20 flex flex-col gap-2 md:hidden">
+    <div className="pointer-events-auto absolute right-3 bottom-28 z-20 flex flex-col gap-2 md:hidden [@media(pointer:fine)]:hidden">
       <div className="flex gap-2">
         <button className={btn} onTouchStart={() => press(" ", true)} onTouchEnd={() => press(" ", false)}><Icon name="jump" className="h-6 w-6" /></button>
         <button className={btn} onTouchStart={() => { refs.player.sneaking = !refs.player.sneaking; }}><Icon name="sneak" className="h-6 w-6" /></button>
@@ -297,6 +279,75 @@ function TouchControls() {
         {([["w", "up"], ["a", "left"], ["s", "down"], ["d", "right"]] as [string, IconName][]).map(([k, l]) => (
           <button key={k} className={btn} onTouchStart={() => press(k, true)} onTouchEnd={() => press(k, false)}><Icon name={l} className="h-5 w-5" /></button>
         ))}
+      </div>
+    </div>
+  );
+}
+
+/** уведомление как в Kena: крупный заголовок, подпись и тонкая черта со значком */
+function Notice({ title, sub, icon }: { title: string; sub?: string; icon: IconName }) {
+  return (
+    <div className="kn-notice absolute top-[24%] left-0 w-[min(22rem,60vw)] bg-gradient-to-r from-black/70 to-transparent py-2 text-white">
+      <div className="relative border-b border-white/45 pr-16 pb-1 pl-5">
+        <div className="text-xl leading-tight">{title}</div>
+        <span className="absolute right-6 -bottom-5 flex h-10 w-10 items-center justify-center rounded-full border border-white/40 bg-black/85"><Icon name={icon} className="h-6 w-6" /></span>
+      </div>
+      {sub && <div className="pt-1 pr-20 pl-5 text-xs text-white/80">{sub}</div>}
+    </div>
+  );
+}
+
+/** карточка находки: чёрный свиток с белым кистевым кругом */
+function ItemCard() {
+  const card = useGame((s) => s.card);
+  const set = useGame((s) => s.set);
+  useEffect(() => {
+    if (!card) return;
+    const id = window.setTimeout(() => set({ card: null }), 3200);
+    return () => clearTimeout(id);
+  }, [card]);
+  if (!card) return null;
+  return (
+    <div className="kn-card absolute inset-0 flex items-center justify-center">
+      <Ink className="h-72 w-52" seed={71} bottom={9} side={1.5}>
+        <div className="kn-title pt-3 text-center text-xl text-[#a9dcf2]">{card.title}</div>
+        <div className="relative mx-auto mt-5 flex h-36 w-36 items-center justify-center">
+          <svg viewBox="0 0 100 100" className="absolute inset-0"><path d="M62 9C85 16 97 40 89 64C80 89 50 98 28 86C8 74 3 47 14 29C24 13 42 5 57 9" fill="none" stroke="#e9e7e0" strokeWidth="6" strokeLinecap="round" /></svg>
+          <Icon name={card.icon === "seed" ? "seed" : animalIcon(card.icon)} className="h-20 w-20" />
+        </div>
+      </Ink>
+    </div>
+  );
+}
+
+const PAGES: { title: string; icon: IconName; text: string[] }[] = [
+  { title: "Семечки", icon: "seed", text: ["В лесу спрятаны семечки — главное, что Пип может взять с собой в дорогу.", "Они не светятся. Присматривайся к земле у тропы, в низинах и на вершинах террас, затем нажми E.", "Каждое четвёртое семечко восстанавливает сердце."] },
+  { title: "Уступы и прыжки", icon: "jump", text: ["Лес стал многоярусным: на уступы пешком не взобраться.", "Пробел — прыжок, ещё раз в воздухе — переворот и добавочная высота.", "Если прыгнул с возвышенности двойным прыжком, Пип приземлится перекатом."] },
+  { title: "Тише воды", icon: "sneak", text: ["Лисы, сова и змеи ранят почти насмерть.", "C — красться. Трава, дупла и полые брёвна прячут тебя.", "M — топографическая карта: по горизонталям видно, где склон, а где обрыв."] },
+];
+
+function Tutorial() {
+  const page = useGame((s) => s.tutorial);
+  const set = useGame((s) => s.set);
+  const next = () => set({ tutorial: page !== null && page < PAGES.length - 1 ? page + 1 : null });
+  useMenuKeys((code) => {
+    if (code === "Space" || code === "Enter") next();
+    if (code === "Escape") set({ tutorial: null });
+  }, page !== null);
+  if (page === null) return null;
+  const p = PAGES[page];
+  return (
+    <div className="pointer-events-auto absolute inset-0 z-30 backdrop-blur-sm">
+      <div className="absolute top-[6%] right-[4%] bottom-[6%] flex w-[min(21rem,90vw)] flex-col bg-black/95 p-5 text-[#f1efe8]">
+        <div className="pb-2 text-sm">{p.title}</div>
+        <div className="flex h-36 shrink-0 items-center justify-center border-y-2 border-white/70 bg-gradient-to-br from-[#2d4a3a] via-[#1a2c22] to-[#0d1512]">
+          <Icon name={p.icon} className="h-20 w-20" />
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto pt-3 text-[13px] leading-relaxed">{p.text.map((t) => <p key={t} className="mb-3">{t}</p>)}</div>
+        <div className="flex items-center justify-between">
+          <span className="text-xs text-white/40">{page + 1}/{PAGES.length}</span>
+          <KeyHints items={[{ k: "␣", label: "Далее", on: next }]} />
+        </div>
       </div>
     </div>
   );
@@ -323,81 +374,84 @@ export function HUD() {
   const cinBar = useGame((s) => s.cinBar);
   const dialogue = useGame((s) => s.dialogue);
   const hudMin = useGame((s) => s.hudMin);
-  const toastT = useRef<number>(0);
-  const [toastVisible, setToastVisible] = useState(false);
-  useEffect(() => {
-    if (toast) {
-      setToastVisible(true);
-      toastT.current = window.setTimeout(() => setToastVisible(false), 3400);
-      return () => clearTimeout(toastT.current);
-    }
-  }, [toast]);
+  const miniMap = useGame((s) => s.miniMap);
+  const compass = useGame((s) => s.compass);
+  const phase = useGame((s) => s.phase);
+  const hints = useGame((s) => s.hints);
+  const seen = useGame((s) => !!s.flags.tutorialSeen);
+  const addFlag = useGame((s) => s.addFlag);
+  const [note, setNote] = useState<{ title: string; sub?: string; icon: IconName } | null>(null);
+  const lastQuest = useRef(-1);
 
-  const q = QUESTS[Math.min(quest, QUESTS.length - 1)];
+  useEffect(() => {
+    if (phase === "playing" && hints && !seen) { addFlag("tutorialSeen"); set({ tutorial: 0 }); document.exitPointerLock?.(); }
+  }, [phase, hints, seen]);
+  useEffect(() => {
+    if (lastQuest.current === quest) return;
+    lastQuest.current = quest;
+    const q = QUESTS[Math.min(quest, QUESTS.length - 1)];
+    setNote({ title: q.title, sub: q.desc, icon: "exclaim" });
+  }, [quest]);
+  useEffect(() => { if (toast) setNote({ title: toast, icon: toast.startsWith("Семечко") ? "seed" : "leaf" }); }, [toast]);
+  useEffect(() => {
+    if (!note) return;
+    const id = window.setTimeout(() => setNote(null), note.sub ? 5500 : 3400);
+    return () => clearTimeout(id);
+  }, [note]);
 
   const inDlg = !!dialogue;
+  const full = !inDlg && !hudMin;
 
   return (
-    <div className="pointer-events-none absolute inset-0 z-10 flex flex-col">
-      {/* кинополосы — широкие */}
-      <div className={`absolute top-0 right-0 left-0 bg-black transition-all duration-700 ${cinBar ? "h-[13vh]" : "h-0"}`} />
-      <div className={`absolute right-0 bottom-0 left-0 bg-black transition-all duration-700 ${cinBar ? "h-[13vh]" : "h-0"}`} />
+    <div className="pointer-events-none absolute inset-0 z-10 select-none">
+      {/* кинополосы */}
+      <div className={`absolute top-0 right-0 left-0 bg-black transition-all duration-700 ${cinBar ? "h-[15vh]" : "h-0"}`} />
+      <div className={`absolute right-0 bottom-0 left-0 bg-black transition-all duration-700 ${cinBar ? "h-[15vh] min-h-24" : "h-0"}`} />
 
-      <div className={`flex items-start justify-between gap-3 p-4 ${inDlg ? "pt-[14vh]" : ""}`}>
-        <div className="flex w-52 flex-col gap-2">
+      {!inDlg && (
+        <div className="absolute top-4 left-5 flex flex-col gap-2">
           <Hearts />
-          {!inDlg && !hudMin && (
-            <>
-              <div className="flex gap-1.5">
-                <Ability icon="sprint" active={sprinting} label="Shift — бег" />
-                <Ability icon="sneak" active={sneaking} label="C — крадучка" />
-                <Ability icon="jump" active={!grounded} label="Пробел — прыжок" />
-                <Ability icon="tooth" active={gnawing} label="F — грызть" />
-              </div>
-              <div className="flex items-center gap-1.5">
-                <Icon name="bolt" className={`h-4 w-4 ${winded ? "animate-pulse" : ""}`} />
-                <div className={`h-1.5 w-36 overflow-hidden rounded-full bg-black/55 ring-1 ring-black/40 transition-opacity duration-700 ${stamina >= 99 ? "opacity-30" : ""}`}>
-                  <div className={`h-full ${winded ? "animate-pulse bg-amber-500" : stamina < 25 ? "animate-pulse bg-red-500" : "bg-lime-300"}`} style={{ width: `${stamina}%` }} />
-                </div>
-              </div>
-              {!inDlg && <SideTasks />}
-            </>
+          {full && (
+            <div className="flex gap-2 pl-0.5">
+              <Ability icon="sprint" active={sprinting} label="Shift — бег" />
+              <Ability icon="sneak" active={sneaking} label="C — крадучка" />
+              <Ability icon="jump" active={!grounded} label="Пробел — прыжок" />
+              <Ability icon="tooth" active={gnawing} label="F — грызть" />
+            </div>
           )}
         </div>
-        {!inDlg && !hudMin && <Compass />}
-        {!inDlg && !hudMin && (
-          <div className="rj flex w-52 justify-end gap-2 text-white">
-            <div className="rj-slot flex h-12 items-center gap-1.5 px-3 text-lg"><Icon name="seed" className="h-6 w-6" /> {seeds}/{seedsTotal}</div>
-            <button onClick={() => set({ menu: 0 })} className="rj-slot pointer-events-auto flex h-12 items-center gap-2 px-3"><Icon name="menu" className="h-4 w-4" /> Tab</button>
+      )}
+      {full && compass && <div className="absolute top-3 left-1/2 -translate-x-1/2"><Compass /></div>}
+      {full && (
+        <div className="absolute top-4 right-5 flex flex-col items-end gap-1 text-white drop-shadow-[0_2px_5px_rgba(0,0,0,0.9)]">
+          <div key={seeds} className="kn-pop flex items-center gap-2 text-2xl"><Icon name="seed" className="h-7 w-7" />{seeds}<span className="text-sm text-white/60">/{seedsTotal}</span></div>
+          <button onClick={() => set({ menu: 0 })} className="pointer-events-auto flex items-center gap-2 text-xs text-white/70"><Cap>Tab</Cap> Меню</button>
+        </div>
+      )}
+      {!inDlg && <div className="absolute top-20 right-0 left-0 flex justify-center"><RaceTimer /></div>}
+      {!inDlg && note && <Notice key={note.title} {...note} />}
+
+      {/* силы и заметность */}
+      {!inDlg && (
+        <div className="absolute bottom-7 left-7 w-40">
+          <div className={`h-[5px] bg-black/55 ring-1 ring-black/50 transition-opacity duration-700 ${stamina >= 99 ? "opacity-45" : ""}`}>
+            <div className={`h-full ${winded || stamina < 25 ? "animate-pulse bg-[#f08a4b]" : "bg-gradient-to-r from-[#1a6fd0] to-[#5fd0ff]"}`} style={{ width: `${stamina}%` }} />
           </div>
-        )}
-      </div>
-      {!inDlg && <QuestBanner key={quest} title={q.title} />}
-      {!inDlg && <RaceTimer />}
-      {!inDlg && !hudMin && (
-        <div className="rj absolute right-4 bottom-4 hidden flex-col items-center gap-2 text-white md:flex">
-          <div className={`flex items-center gap-2 ${chased ? "animate-pulse text-red-400" : detection > 5 ? "text-amber-200" : "opacity-60"}`}>
-            <Icon name="eye" className="h-5 w-5" />
-            <div className="h-1.5 w-20 overflow-hidden rounded-full bg-black/60">
-              <div className="h-full bg-current" style={{ width: `${Math.min(100, detection)}%` }} />
-            </div>
+          <div className={`mt-2 flex items-center gap-2 transition-opacity ${chased ? "animate-pulse text-red-400 opacity-100" : detection > 5 ? "text-amber-200 opacity-100" : "opacity-0"}`}>
+            <Icon name="eye" className="h-4 w-4" />
+            <div className="h-1 flex-1 bg-black/60"><div className="h-full bg-current" style={{ width: `${Math.min(100, detection)}%` }} /></div>
           </div>
-          <div className="rj-slot flex items-center gap-2 rounded-full px-3 py-1 text-xs"><Icon name="sun" className="h-4 w-4" /> День <Icon name="bolt" className="h-4 w-4" /> {Math.round(stamina)}</div>
-          <div className={`h-40 w-40 overflow-hidden rounded-full border-2 shadow-xl ${chased ? "border-red-500" : "border-[#f3ead2]/70"}`}><MapView /></div>
-          <div className="text-xs"><kbd className="rj-key">M</kbd> карта</div>
         </div>
       )}
 
-      <div className="flex-1" />
-
-      {/* тост — не в диалоге */}
-      {!inDlg && toast && toastVisible && (
-        <div className="mx-auto mb-3 max-w-md rounded-full border border-amber-200/30 bg-black/70 px-5 py-2 text-center text-sm font-semibold text-amber-100 shadow-xl backdrop-blur">
-          {toast}
+      {full && miniMap && (
+        <div className="absolute right-5 bottom-5 hidden flex-col items-center gap-1.5 text-white md:flex">
+          <div className={`h-36 w-36 overflow-hidden rounded-full border-[3px] shadow-[0_0_0_2px_rgba(0,0,0,0.7),0_6px_18px_rgba(0,0,0,0.6)] ${chased ? "border-red-500" : "border-[#d9c9a0]"}`}><MapView /></div>
+          <div className="flex items-center gap-2 text-xs text-white/80"><Cap>M</Cap> Карта</div>
         </div>
       )}
 
-      {/* промпт взаимодействия — кликабельный */}
+      {/* подсказка действия: «Название [E]» */}
       {prompt && !dialogue && (
         <button
           onClick={() => {
@@ -408,47 +462,34 @@ export function HUD() {
               window.dispatchEvent(new KeyboardEvent("keydown", { key: "e", code: "KeyE" }));
             }
           }}
-          className="rj pointer-events-auto absolute top-[62%] left-[56%] flex cursor-pointer items-center gap-3 bg-gradient-to-r from-black/80 to-transparent py-2 pr-12 pl-2"
+          className="pointer-events-auto absolute top-[64%] left-[57%] flex cursor-pointer items-center gap-3 text-[15px] text-white drop-shadow-[0_2px_4px_rgba(0,0,0,1)]"
         >
-          {promptKey && <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#f3ead2] text-lg font-black text-black shadow">{promptKey}</span>}
-          <span className="text-sm font-semibold text-white">{prompt}</span>
+          {prompt.replace(/^.*?— /, "")}
+          {promptKey && <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-sm font-bold text-[#1d1d1d]">{promptKey}</span>}
         </button>
       )}
 
-      {/* прогресс грызения — не в диалоге */}
       {!inDlg && gnawing && (
-        <div className="mx-auto mb-4 w-72">
-          <div className="mb-1 text-center text-xs font-black tracking-widest text-amber-200 uppercase">Грызём…</div>
-          <div className="h-3 overflow-hidden rounded-full border border-amber-200/40 bg-black/70">
-            <div className="h-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all" style={{ width: `${gnawProgress * 100}%` }} />
-          </div>
+        <div className="absolute bottom-[16%] left-1/2 w-64 -translate-x-1/2">
+          <div className="h-1.5 bg-black/70"><div className="h-full bg-[#f3ead2] transition-all" style={{ width: `${gnawProgress * 100}%` }} /></div>
         </div>
       )}
 
-      {/* виньетка урона — не в диалоге */}
-      {!inDlg && hearts <= 4 && (
-        <div className="pointer-events-none absolute inset-0 animate-pulse" style={{ boxShadow: "inset 0 0 120px 40px rgba(220,20,30,0.55)" }} />
-      )}
-      {!inDlg && chased && (
-        <div className="pointer-events-none absolute inset-0" style={{ boxShadow: "inset 0 0 100px 20px rgba(220,20,30,0.35)" }} />
-      )}
+      {!inDlg && hearts <= 4 && <div className="absolute inset-0 animate-pulse" style={{ boxShadow: "inset 0 0 120px 40px rgba(220,20,30,0.55)" }} />}
+      {!inDlg && chased && <div className="absolute inset-0" style={{ boxShadow: "inset 0 0 100px 20px rgba(220,20,30,0.35)" }} />}
 
+      {!inDlg && <ItemCard />}
       <DialogueBox />
+      <Tutorial />
       {!inDlg && <TouchControls />}
     </div>
   );
 }
 
-function QuestBanner({ title }: { title: string }) {
-  return (
-    <div className="rj rj-banner mx-auto mt-3 border-y border-[#ffc247]/60 bg-gradient-to-r from-transparent via-black/60 to-transparent px-16 py-2 text-2xl text-[#f3ead2]">{title}</div>
-  );
-}
-
 function Ability({ icon, active, label }: { icon: IconName; active: boolean; label: string }) {
   return (
-    <div title={label} className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-all ${active ? "border-amber-300 bg-amber-200/25 shadow-[0_0_12px_rgba(252,211,77,0.75)]" : "border-white/20 bg-black/50 opacity-75"}`}>
-      <Icon name={icon} className="h-5 w-5" />
+    <div title={label} className={`flex h-7 w-7 items-center justify-center rounded-full border transition-all ${active ? "border-white bg-[#1a6fd0]/60 shadow-[0_0_10px_rgba(95,208,255,0.8)]" : "border-white/35 bg-black/45 opacity-70"}`}>
+      <Icon name={icon} className="h-4 w-4" />
     </div>
   );
 }

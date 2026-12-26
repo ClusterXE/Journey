@@ -1,25 +1,6 @@
-import { useGame, sideTasks } from "../game/store";
+import { useGame } from "../game/store";
 import { Icon } from "./icons";
 import { RACE_LIMIT, RACE_POINTS } from "../game/world";
-
-/** побочные дела и таймер забега */
-export function SideTasks() {
-  const flags = useGame((s) => s.flags);
-  const acorns = useGame((s) => s.acorns), crystals = useGame((s) => s.crystals), trinkets = useGame((s) => s.trinkets);
-  const webs = useGame((s) => s.webs), places = useGame((s) => s.places), raceBest = useGame((s) => s.raceBest);
-  const list = sideTasks({ flags, acorns, crystals, trinkets, webs, places, raceBest }).filter((t) => t.started && !t.done && t.id !== "race").slice(0, 4);
-  return (
-    <div className="mt-1 flex flex-col gap-0.5 text-xs font-semibold text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
-      {list.map((t) => (
-        <div key={t.id} className="flex items-center gap-1.5">
-          <Icon name={t.icon} className="h-4 w-4" />
-          <span className="opacity-85">{t.title}</span>
-          <span className="text-amber-200">{Math.min(t.value, t.total)}/{t.total}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
 
 export function RaceTimer() {
   const on = useGame((s) => s.raceOn);

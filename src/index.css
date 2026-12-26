@@ -47,3 +47,34 @@ canvas {
 @keyframes tale-in { from { opacity: 0; transform: scale(1.04); } }
 @keyframes tale-bob { 50% { translate: 0 -6px; } }
 @keyframes tale-owl { from { transform: translate(-380px, -40px); } to { transform: translate(470px, 140px) scale(1.2); } }
+
+/* ── интерфейс в духе Kena ── */
+.kn-title { font-family: "Philosopher", Georgia, serif; font-variant: small-caps; letter-spacing: 0.03em; }
+.kn-item { font-family: "Philosopher", Georgia, serif; font-variant: small-caps; letter-spacing: 0.04em; color: rgb(241 239 232 / 0.78); text-shadow: 0 2px 8px #000; transition: color .15s, transform .15s, text-shadow .15s; }
+.kn-on, .kn-item:hover:not(:disabled) { color: #fff; transform: scale(1.07); text-shadow: 0 0 14px rgb(170 225 255 / 0.85), 0 2px 8px #000; }
+.kn-cap { display: inline-flex; align-items: center; justify-content: center; min-width: 1.6rem; height: 1.45rem; padding: 0 .35rem; border-radius: 4px; background: #e9e7e2; color: #222; font: 700 10px/1 system-ui, sans-serif; text-transform: uppercase; box-shadow: inset 0 -2px 0 rgb(0 0 0 / .25); }
+.kn-arrow { width: 0; height: 0; border-top: 8px solid transparent; border-bottom: 8px solid transparent; border-left: 16px solid #a9773f; }
+.kn-arrow-l { border-left: 0; border-right: 16px solid #a9773f; }
+.kn-range { appearance: none; height: 2px; background: rgb(255 255 255 / .6); }
+.kn-range::-webkit-slider-thumb { appearance: none; width: 15px; height: 15px; border-radius: 99px; background: #8a5f35; }
+.kn-range::-moz-range-thumb { width: 15px; height: 15px; border: 0; border-radius: 99px; background: #8a5f35; }
+.kn-tab { min-width: 7.5rem; padding: .25rem 1.25rem; font-size: 1.35rem; border-right: 1px solid rgb(138 122 96 / .6); color: #cfccc4; }
+.kn-tab-on { color: #fff; background: linear-gradient(#06131c, #0e5478); box-shadow: inset 0 -2px 0 #2c9fd6; }
+.kn-diamond { display: flex; width: 3.2rem; height: 3.2rem; align-items: center; justify-content: center; transform: rotate(45deg); background: #1b222c; border: 2px solid #d9c9a0; box-shadow: 0 0 0 3px #0b0d12, 0 0 0 5px #4ba9d8; }
+.kn-node { display: flex; width: 3rem; height: 3rem; align-items: center; justify-content: center; border-radius: 99px; border: 2px solid #777c86; background: #171a22; box-shadow: inset 0 0 0 3px #0b0d12; }
+.kn-node-on { border-color: #7fd4ff; box-shadow: 0 0 16px #2c9fd6, inset 0 0 0 3px #0b0d12; }
+.kn-link { width: 2.6rem; height: 3px; background: linear-gradient(90deg, transparent, #8b8f98, transparent); }
+.kn-orb { width: 14px; height: 14px; border-radius: 99px; background: #fff3c8; box-shadow: 0 0 18px 8px rgb(255 190 80 / .55); animation: floaty 3s ease-in-out infinite; }
+.kn-drop { animation: kn-drop .45s ease-out both; }
+@keyframes kn-drop { from { opacity: 0; translate: 0 -40px; } }
+.kn-fog { background: radial-gradient(circle at 22% 45%, rgb(110 122 155 / .35), transparent 28%), radial-gradient(circle at 75% 35%, rgb(100 112 148 / .3), transparent 30%), radial-gradient(circle at 50% 65%, rgb(150 160 190 / .4), transparent 26%); filter: blur(30px); animation: kn-fog 14s ease-in-out infinite alternate; }
+@keyframes kn-fog { to { transform: translate(4%, -3%) scale(1.08); } }
+.kn-bokeh { background: radial-gradient(circle at 33% 58%, rgb(0 90 160 / .55) 0 2.5%, transparent 4%), radial-gradient(circle at 24% 68%, rgb(0 70 130 / .45) 0 2.5%, transparent 5%), radial-gradient(circle at 57% 30%, rgb(0 80 140 / .4) 0 2%, transparent 5%), radial-gradient(ellipse at 40% 50%, rgb(10 30 55 / .6), transparent 60%); animation: kn-fog 6s ease-in-out infinite alternate; }
+.kn-crescent { width: 34px; height: 34px; border-radius: 99px; border-bottom: 5px solid #fff; animation: kn-spin 1s linear infinite; }
+@keyframes kn-spin { to { rotate: 360deg; } }
+.kn-notice { animation: kn-notice .5s ease-out both; }
+@keyframes kn-notice { from { opacity: 0; translate: -30px 0; } }
+.kn-card { animation: kn-card 3.2s ease both; }
+@keyframes kn-card { 0% { opacity: 0; scale: .92; } 10%, 85% { opacity: 1; scale: 1; } 100% { opacity: 0; } }
+.kn-pop { animation: kn-pop .6s ease-out; }
+@keyframes kn-pop { 40% { scale: 1.3; color: #ffe39a; } }

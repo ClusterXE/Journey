@@ -1,6 +1,7 @@
 // Мини-игра «Догонялки Пима»: запомни и повтори путь
 import { useEffect, useState } from "react";
 import { useGame } from "../game/store";
+import { Fog, Ink, Divider, KeyHints } from "./kena";
 
 const DIRS = ["←", "↑", "→", "↓"];
 const KEYS: Record<string, number> = { ArrowLeft: 0, KeyA: 0, ArrowUp: 1, KeyW: 1, ArrowRight: 2, KeyD: 2, ArrowDown: 3, KeyS: 3 };
@@ -36,12 +37,17 @@ export function PimGame() {
     return () => window.removeEventListener("keydown", h, true);
   });
   return (
-    <div className="rj absolute inset-0 z-40 flex flex-col items-center justify-center gap-5 bg-black/75 text-[#f3ead2]">
-      <p className="text-2xl">{watching ? msg : `Повтори: ${at}/${seq.length}`}</p>
-      <div className="flex gap-3">
-        {DIRS.map((d, i) => <button key={d} onClick={() => press(i)} className={`rj-slot h-20 w-20 text-4xl ${watching && seq[show - 1] === i ? "rj-pick" : ""}`}>{d}</button>)}
-      </div>
-      <button onClick={() => set({ mini: false })}><kbd className="rj-key">Esc</kbd> Хватит</button>
+    <div className="absolute inset-0 z-40 flex items-center justify-center text-[#f1efe8]">
+      <Fog soft />
+      <Ink className="w-[min(30rem,94vw)]" seed={81} bottom={7}>
+        <h2 className="kn-title pt-6 text-center text-3xl">Догонялки Пима</h2>
+        <Divider className="mx-auto mt-2 !w-4/5" />
+        <p className="py-4 text-center">{watching ? msg : `Повтори: ${at}/${seq.length}`}</p>
+        <div className="flex justify-center gap-3">
+          {DIRS.map((d, i) => <button key={d} onClick={() => press(i)} className={`kn-node !h-16 !w-16 text-3xl ${watching && seq[show - 1] === i ? "kn-node-on" : ""}`}>{d}</button>)}
+        </div>
+        <KeyHints className="justify-center pt-6 pb-14" items={[{ k: "Esc", label: "Хватит", on: () => set({ mini: false }) }]} />
+      </Ink>
     </div>
   );
 }

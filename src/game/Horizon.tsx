@@ -3,32 +3,34 @@
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { Scatter, type Place } from "./Flora";
-import { part, mergeGeometries, rockGeometry } from "./gfx/geometry";
-import { rng, fbm2, noise3 } from "./noise";
+import { part, mergeGeometries } from "./gfx/geometry";
+import { sprigCluster, sprigMaterial } from "./gfx/foliageTextures";
+import { rng, fbm2 } from "./noise";
 import { groundHeight, WORLD } from "./world";
 
-function farPine() {
-  const parts = [part(new THREE.CylinderGeometry(0.45, 0.8, 6, 7), "#3b2a1d", [0, 3, 0])];
-  for (let i = 0; i < 4; i++) {
-    const cone = new THREE.ConeGeometry(4.6 - i * 0.9, 6.2 - i * 0.6, 11, 3, true);
-    cone.deleteAttribute("uv");
-    const p = cone.attributes.position;
-    for (let v = 0; v < p.count; v++) {
-      const k = 1 + (noise3(p.getX(v) * 1.7 + i, p.getY(v), p.getZ(v) * 1.7) - 0.5) * 0.55;
-      p.setXYZ(v, p.getX(v) * k, p.getY(v), p.getZ(v) * k);
-    }
-    cone.computeVertexNormals();
-    parts.push(part(cone, i % 2 ? "#1f3a20" : "#284726", [0, 7 + i * 2.9, 0]));
-  }
-  return mergeGeometries(parts);
+function trunkOnly(r0: number, r1: number, h: number, color: string) {
+  return part(new THREE.CylinderGeometry(r0, r1, h, 7), color, [0, h / 2, 0]);
 }
 
-function farOak() {
-  const parts = [part(new THREE.CylinderGeometry(0.6, 1.05, 10, 7), "#46321f", [0, 5, 0])];
-  const blob = rockGeometry(2, 2);
-  const crowns: [number, number, number, number, string][] = [[0, 13, 0, 5, "#37561f"], [3, 11.5, 1, 3.4, "#2c4a1c"], [-3, 12, -1, 3.6, "#436524"], [0.5, 16, -0.5, 3.2, "#507429"]];
-  for (const [x, y, z, r, c] of crowns) parts.push(part(blob, c, [x, y, z], [0, x, 0], [r, r * 1.05, r]));
-  return mergeGeometries(parts);
+/** крона из карточек: ярусы хвои */
+function farPineCrown() {
+  return mergeGeometries([0, 1, 2, 3, 4].map((i) => {
+    const g = sprigCluster(200 + i, 12, 0.95, 0.55);
+    const r = 4.4 - i * 0.72;
+    g.scale(r, r * 0.95, r);
+    g.translate(0, 6 + i * 2.7, 0);
+    return g;
+  }));
+}
+
+function farOakCrown() {
+  const crowns: [number, number, number, number][] = [[0, 13, 0, 5], [3, 11.5, 1, 3.6], [-3, 12, -1, 3.8], [0.5, 16.5, -0.5, 3.4]];
+  return mergeGeometries(crowns.map(([x, y, z, r], i) => {
+    const g = sprigCluster(300 + i, 15, 0.82, 0.85);
+    g.scale(r * 1.1, r * 1.1, r * 1.1);
+    g.translate(x, y, z);
+    return g;
+  }));
 }
 
 /** силуэт леса на бесшовной полосе */
@@ -70,9 +72,13 @@ const cityView = (x: number, z: number) => z < -78 && Math.abs(x) < 62 + Math.ma
 
 export function Horizon({ graphics }: { graphics: string }) {
   const assets = useMemo(() => ({
-    pine: farPine(),
-    oak: farOak(),
-    mat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }),
+    pine: trunkOnly(0.3, 0.8, 16, "#3b2a1d"),
+    oak: trunkOnly(0.6, 1.05, 12, "#46321f"),
+    pineCrown: farPineCrown(),
+    oakCrown: farOakCrown(),
+    needles: sprigMaterial("needle", "#122a18", "#41684a"),
+    leaves: sprigMaterial("oak", "#24401a", "#6c9230"),
+    mat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }),
   }), []);
   useEffect(() => () => Object.values(assets).forEach((a) => a.dispose()), [assets]);
 
@@ -120,6 +126,8 @@ export function Horizon({ graphics }: { graphics: string }) {
     <group>
       <Scatter geo={assets.pine} mat={assets.mat} list={lists.pine} maxDist={420} chunk={64} />
       <Scatter geo={assets.oak} mat={assets.mat} list={lists.oak} maxDist={420} chunk={64} />
+      <Scatter geo={assets.pineCrown} mat={assets.needles} list={lists.pine} maxDist={420} chunk={64} noAO />
+      <Scatter geo={assets.oakCrown} mat={assets.leaves} list={lists.oak} maxDist={420} chunk={64} noAO />
       {rings.map((r, i) => <mesh key={i} geometry={r.g} material={r.m} position={[0, r.y, 0]} />)}
     </group>
   );

@@ -1,14 +1,14 @@
-import { leafMaterial } from "./trees";
+import { barkMaterial, sprigMaterial, sprigCluster } from "./gfx/foliageTextures";
 // Растительность: густая трава с ветром и примятием, опавшие листья, деревья.
 import { useEffect, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { GRASS_PATCHES, groundHeight, NPC_SPOTS, PUDDLE, POND, BURROW_PORTALS, pathDistance, streamDistance } from "./world";
+import { GRASS_PATCHES, SEEDS, groundHeight, NPC_SPOTS, PUDDLE, POND, BURROW_PORTALS, pathDistance, streamDistance } from "./world";
 import { refs, useGame } from "./store";
 import { stage } from "./cine";
 import { injectDDGI } from "./gfx/ddgiShared";
-import { paint, blendWithGround, leafClusterGeometry } from "./gfx/geometry";
+import { paint, blendWithGround } from "./gfx/geometry";
 import { rng } from "./noise";
 
 export { rng };
@@ -141,6 +141,9 @@ export function Grass({ graphics }: { graphics: string }) {
       if (Math.hypot(x - POND.x, z - POND.z) < POND.r + 0.6) continue;
       if (BURROW_PORTALS.some((p) => Math.hypot(x - p.top.x, z - p.top.z) < 2.6)) continue;
       if (Math.hypot(x + 40, z - 60) < 5.5) continue; // скатерть
+      if (SEEDS.some((p) => !p.under && Math.abs(x - p.x) < 0.7 && Math.abs(z - p.z) < 0.7)) continue; // семечки не тонут в траве
+      // на отвесных уступах трава не растёт
+      if (Math.abs(groundHeight(x + 0.3, z) - groundHeight(x - 0.3, z)) + Math.abs(groundHeight(x, z + 0.3) - groundHeight(x, z - 0.3)) > 0.75) continue;
       // поляны вокруг собеседников: трава там низкая
       if (tall && Object.values(NPC_SPOTS).some((n) => Math.hypot(x - n.x, z - n.z) < 2.4)) tall = false;
       const s = tall ? 1.15 + rand() * 0.9 : 0.35 + rand() * 0.45;
@@ -338,8 +341,19 @@ function rootsGeometry(s: number, x: number, z: number, hollow: boolean, seed: n
 }
 
 let canopyCache: THREE.BufferGeometry | null = null;
+/** крона хранителей леса: крупный ком из мелких «подкомов» с веточками */
 function canopyGeometry() {
-  return (canopyCache ??= leafClusterGeometry(5, 700, 0.14, "#2c4c19", "#789b34"));
+  if (canopyCache) return canopyCache;
+  const rand = rng(5);
+  const parts: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 9; i++) {
+    const g = sprigCluster(40 + i, 26, 0.78, 0.8);
+    const k = i ? 0.5 + rand() * 0.12 : 0.8;
+    g.scale(k, k, k);
+    if (i) g.translate(Math.cos(i * 0.8) * 0.68, (rand() - 0.4) * 0.6, Math.sin(i * 0.8) * 0.68);
+    parts.push(g);
+  }
+  return (canopyCache = mergeGeometries(parts));
 }
 
 /** мягкое смешение основания с землёй */
@@ -360,29 +374,20 @@ export function Tree({ x, z, s, hollow }: { x: number; z: number; s: number; hol
     if (ny > 0.75 && Math.sin(px * 2.1) * Math.sin(pz * 2.3) > 0.2) c.lerp(new THREE.Color("#55762c"), 0.7);
   }), x, y, z, 0.45), [s, x, y, z, hollow, seed]);
   const canopy = useMemo(canopyGeometry, []);
-  const leaves = useMemo(leafMaterial, []);
+  const leaves = useMemo(() => sprigMaterial("oak", "#22441a", "#7da236"), []);
+  const trunkMat = useMemo(() => barkMaterial(THREE.DoubleSide), []);
+  const rootMat = useMemo(() => barkMaterial(), []);
   return (
     <group position={[x, y, z]}>
-      <mesh geometry={trunk} castShadow receiveShadow>
-        <meshStandardMaterial vertexColors roughness={0.95} side={THREE.DoubleSide} />
-      </mesh>
-      <mesh geometry={roots} castShadow receiveShadow>
-        <meshStandardMaterial vertexColors roughness={1} />
-      </mesh>
+      <mesh geometry={trunk} material={trunkMat} castShadow receiveShadow />
+      <mesh geometry={roots} material={rootMat} castShadow receiveShadow />
       {[
         [0, h + 1.2 * s, 0, 3.6],
         [2.4 * s, h + 0.2 * s, 1, 2.5],
         [-2.2 * s, h + 0.6 * s, -1, 2.7],
         [0.5 * s, h + 3 * s, -0.5, 2.3],
       ].map(([px, py, pz, r], i) => (
-        <group key={i} position={[px, py, pz]}>
-          <mesh geometry={canopy} material={leaves} scale={r * s} rotation={[0, i * 1.9, 0]} castShadow userData={{ noAO: true }}>
-          </mesh>
-          <mesh scale={r * s * 0.62}>
-            <icosahedronGeometry args={[1, 2]} />
-            <meshStandardMaterial color="#28481f" roughness={1} />
-          </mesh>
-        </group>
+        <mesh key={i} position={[px, py, pz]} geometry={canopy} material={leaves} scale={r * s} rotation={[0, i * 1.9, 0]} castShadow userData={{ noAO: true }} />
       ))}
     </group>
   );

@@ -1,5 +1,6 @@
 // ── Мир: рельеф, биомы, коллайдеры, точки интереса ───────────────────────
 import { fbm2, rng } from "./noise";
+import { landform, MESAS } from "./landforms";
 
 export const WORLD = {
   size: 240,
@@ -9,6 +10,9 @@ export const WORLD = {
   /** игровая область поверхности */
   bounds: { x0: -78, x1: 78, z0: -140, z1: 90 },
 };
+
+/** прямоугольник топографической карты */
+export const fieldBounds = { x0: -90, x1: 90, z0: -112, z1: 98 };
 
 export function clamp(v: number, a: number, b: number) {
   return Math.max(a, Math.min(b, v));
@@ -33,9 +37,51 @@ export function streamDistance(x: number, z: number) {
   return Math.abs(z - streamCenter(x));
 }
 
+export const MESA_POINTS = MESAS;
+
+/** точки, вокруг которых рельеф остаётся прежним (считается при первом обращении) */
+let keepOut: [number, number, number][] | null = null;
+function keepPoints() {
+  const list: [number, number, number][] = [];
+  const add = (x: number, z: number, r: number) => list.push([x, z, r]);
+  Object.values(NPC_SPOTS).forEach((n) => add(n.x, n.z, 4.5));
+  BURROW_PORTALS.forEach((p) => add(p.top.x, p.top.z, 4));
+  GNAW_SPOTS.forEach((g) => !g.under && add(g.x, g.z, 3));
+  ITEMS.forEach((i) => !i.under && add(i.x, i.z, 2));
+  RACE_POINTS.forEach(([x, z]) => add(x, z, 2.5));
+  LOGS.forEach((l) => add(l.x, l.z, l.len / 2 + 0.5));
+  HERO_TREES.forEach(([x, z, sc]) => add(x, z, sc * 2));
+  add(WORLD.spawn.x, WORLD.spawn.z, 7);
+  add(PUDDLE.x, PUDDLE.z, 6);
+  add(POND.x, POND.z, POND.r + 4);
+  add(STUMP.x, STUMP.z, 5);
+  add(-40, 60, 8); // пикник
+  add(-30, 38, 8); // древо-прадед
+  return list;
+}
+
+/** насколько здесь разрешён новый рельеф, 0..1 */
+function freedom(x: number, z: number) {
+  let k = smoothstep(2.4, 6, pathDistance(x, z)) * smoothstep(2.5, 6, streamDistance(x, z));
+  if (k <= 0) return 0;
+  keepOut ??= keepPoints();
+  for (const [px, pz, r] of keepOut) {
+    const dx = x - px, dz = z - pz, R = r + 3.5;
+    if (dx * dx + dz * dz >= R * R) continue;
+    k = Math.min(k, smoothstep(r, R, Math.hypot(dx, dz)));
+  }
+  return k;
+}
+
+/** добавка многоуровневого рельефа (террасы и низины) в точке */
+export function terraceHeight(x: number, z: number) {
+  const l = landform(x, z);
+  return l === 0 ? 0 : l * freedom(x, z);
+}
+
 // Высота поверхности (без подземелья)
 export function groundHeight(x: number, z: number): number {
-  const h = rawHeight(x, z);
+  const h = rawHeight(x, z) + terraceHeight(x, z);
   // смотровая площадка на вершине
   const pd = Math.hypot(x - WORLD.peak.x, z - WORLD.peak.z);
   if (pd < 7) return lerp(rawHeight(WORLD.peak.x, WORLD.peak.z), h, smoothstep(3.6, 7, pd));
@@ -235,12 +281,25 @@ export const GNAW_SPOTS = [
   { id: "web4", x: -55, z: -35, under: false, label: "Паутина с бабочкой" },
 ];
 
+// Семечки — главный предмет сбора. Не подсвечиваются: ищи внимательно.
+const SEED_POINTS: [number, number, boolean?][] = [
+  // первые пять — по сюжетному пути
+  [-6, 28, true], [12, 10], [-13, -14], [8.5, -45], [-3, -66],
+  // опушка и тропы
+  [3.5, 38], [-9, 45], [7, 56], [-3.5, 2], [3, -10], [-6, -32], [5, -55],
+  // запад
+  [-22, 12], [-41, 2], [-33, -6], [-48, -18], [-22, -30], [-36, -45], [-56, 24], [-40, 46], [-20, 70],
+  // восток
+  [20, 24], [30, 14], [38, -16], [46, 4], [58.5, 47], [34, 66], [50, -30], [30, -50],
+  // низины
+  [-17, 27], [27, 9], [-45, -57], [68, 66],
+  // гроты
+  [36, -10, true], [40, -2, true], [3, -18, true], [-15, 11, true], [13, 18, true],
+];
 export const SEEDS: { id: string; x: number; z: number; under: boolean }[] = [
-  { id: "s1", x: -6, z: 28, under: true },
-  { id: "s2", x: 12, z: 10, under: false },
-  { id: "s3", x: -13, z: -14, under: false },
-  { id: "s4", x: 8.5, z: -45, under: false },
-  { id: "s5", x: -3, z: -66, under: false },
+  ...SEED_POINTS.map(([x, z, under], i) => ({ id: `s${i + 1}`, x, z, under: !!under })),
+  // по семечку на вершине каждого террасного холма — награда за подъём
+  ...MESAS.map((m, i) => ({ id: `top${i}`, x: m.x + 0.7, z: m.z - 0.5, under: false })),
 ];
 
 // ── Предметы активностей ─────────────────────────────────────────────────
@@ -286,6 +345,7 @@ function reserved(x: number, z: number, pad: number) {
   if (Object.values(NPC_SPOTS).some((n) => Math.hypot(x - n.x, z - n.z) < 4.5 + pad)) return true;
   if (GNAW_SPOTS.some((g) => !g.under && Math.hypot(x - g.x, z - g.z) < 3 + pad)) return true;
   if (ITEMS.some((g) => !g.under && Math.hypot(x - g.x, z - g.z) < 1.2 + pad)) return true;
+  if (SEEDS.some((g) => !g.under && Math.hypot(x - g.x, z - g.z) < 0.9 + pad)) return true;
   if (RACE_POINTS.some(([a, b]) => Math.hypot(x - a, z - b) < 2.5 + pad)) return true;
   if (ROCKS.some((r) => Math.hypot(x - r.x, z - r.z) < r.s + 1.5 + pad)) return true;
   if (LOGS.some((l) => Math.hypot(x - l.x, z - l.z) < l.len / 2 + 1 + pad)) return true;
@@ -311,6 +371,7 @@ export const TREES: TreeDef[] = (() => {
     const core = Math.abs(x) < 30 && z < 44 && z > -80; // у троп только молодняк и тонкие стволы
     if (Math.abs(x) < 9 && z < -70) continue;
     if (reserved(x, z, 0.5)) continue;
+    if (Math.abs(groundHeight(x + 1, z) - groundHeight(x - 1, z)) + Math.abs(groundHeight(x, z + 1) - groundHeight(x, z - 1)) > 1.3) continue; // не на обрыве
     const roll = rand();
     let kind: TreeKind = z < -34 ? (roll < 0.5 ? "spruce" : "pine") : roll < 0.3 ? "oak" : roll < 0.45 ? "maple" : roll < 0.6 ? "spruce" : roll < 0.7 ? "pine" : roll < 0.78 ? "snag" : "birch";
     if (Math.hypot(x + 52, z - 4) < 24) kind = "birch";
@@ -368,6 +429,12 @@ export function terrainSplat(x: number, z: number, h: number, slope: number): Sp
   // по бокам от пика склоны остаются зелёными
   const lift = 11 * smoothstep(14, 45, Math.abs(x));
   rock = Math.max(smoothstep(0.5, 0.85, slope + (n2 - 0.5) * 0.3), smoothstep(9 + lift, 19 + lift, h + (n - 0.5) * 12) * (z < -30 && Math.abs(x) < 130 ? 1 : 0.15));
+  // новые уступы террас — каменистые обнажения с осыпью
+  if (slope > 0.1 && terraceHeight(x, z) !== 0) {
+    const cliff = smoothstep(0.14, 0.38, slope + (n2 - 0.5) * 0.12);
+    rock = Math.max(rock, cliff);
+    dirt = Math.max(dirt, smoothstep(0.08, 0.2, slope) * 0.8);
+  }
   // берега
   const sd = streamDistance(x, z) + (n2 - 0.5) * 1.2;
   const pd = Math.hypot(x - POND.x, z - POND.z) + (n2 - 0.5) * 2;

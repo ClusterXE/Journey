@@ -31,6 +31,7 @@ export interface RatInput {
   crouch: number; // 0..1 присесть (катсцена, разговор с жуком)
   old: number; // 0..1 сутулость
   floorY: number; // мировая высота пола — для хвоста
+  tuck?: number; // 0..1 группировка в сальто и перекате
 }
 
 export const defaultInput = (): RatInput => ({
@@ -338,6 +339,14 @@ export function createRatRig(graphics: string, palette: RatPalette, key: string,
     E.set(chestX, chestY, 0);
     B.chest.quaternion.setFromEuler(E);
 
+    const tuck = inp.tuck ?? 0;
+    if (tuck > 0) {
+      B.hips.position.y -= tuck * 0.05;
+      B.hips.quaternion.slerp(qa.setFromAxisAngle(X, 0.75), tuck);
+      B.spine.quaternion.slerp(qa.setFromAxisAngle(X, 0.65), tuck);
+      B.chest.quaternion.slerp(qa.setFromAxisAngle(X, 0.5), tuck);
+    }
+
     // ── голова: стабилизируем взгляд ──
     modelTransform(B.chest, tmpB, qa);
     let hx = 0, hy = inp.lookYaw, hz = 0;
@@ -365,6 +374,10 @@ export function createRatRig(graphics: string, palette: RatPalette, key: string,
     qc.copy(qa).invert().multiply(qb);
     B.neck.quaternion.identity().slerp(qc, 0.45);
     B.head.quaternion.copy(B.neck.quaternion).invert().multiply(qc);
+    if (tuck > 0) { // подбородок к груди
+      B.neck.quaternion.slerp(qb.setFromAxisAngle(X, 0.5), tuck);
+      B.head.quaternion.slerp(qb.setFromAxisAngle(X, 0.55), tuck);
+    }
 
     // ── пасть, уши, глаза ──
     let jaw = 0;
@@ -414,6 +427,7 @@ export function createRatRig(graphics: string, palette: RatPalette, key: string,
         tmpC.set(m * 0.17, B.hips.position.y - 0.24, q > 0.5 ? -0.42 : -0.02 - THREE.MathUtils.clamp(inp.vy * 0.02, -0.1, 0.1));
         footT.lerp(tmpC, st.air);
       }
+      if (tuck > 0) footT.lerp(tmpC.set(m * 0.16, B.hips.position.y - 0.08, 0.17), tuck);
       legPole.set(m * 0.25, 0, 1);
       const shinQ = ik("thigh" + s, "shin" + s, "foot" + s, footT, legPole, bindLegPole);
       qc.setFromAxisAngle(X, roll * mv + st.air * 0.5);
@@ -432,6 +446,7 @@ export function createRatRig(graphics: string, palette: RatPalette, key: string,
       if (st.gnaw > 0.01) handT.lerp(tmpC.set(m * 0.07, -0.08, 0.36 + Math.sin(t * 24) * 0.02), st.gnaw);
       if (st.air > 0.01) handT.lerp(tmpC.set(m * 0.27, 0.0, 0.2), st.air * (1 - q));
       handT.applyQuaternion(qa).add(tmpB);
+      if (tuck > 0) handT.lerp(tmpC.set(m * 0.13, B.hips.position.y + 0.06, 0.3), tuck);
 
       // галоп: передние лапы в противофазе задним
       const p = (st.phase + 0.5 + (m > 0 ? 0 : 0.12)) % 1;

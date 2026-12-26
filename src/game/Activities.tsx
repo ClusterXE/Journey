@@ -2,7 +2,8 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { acornGeometry, leafClusterGeometry, part, mergeGeometries, blade, paint } from "./gfx/geometry";
+import { sprigCluster, sprigMaterial } from "./gfx/foliageTextures";
+import { acornGeometry, part, mergeGeometries, blade, paint } from "./gfx/geometry";
 import { ITEMS, SEEDS, GNAW_SPOTS, RACE_POINTS, NPC_SPOTS, groundHeight, type Item } from "./world";
 import { caveFloor } from "./cave";
 import { rng } from "./noise";
@@ -10,17 +11,36 @@ import { refs, useGame } from "./store";
 
 const itemY = (x: number, z: number, under: boolean) => (under ? caveFloor(x, z) : groundHeight(x, z));
 
-/** мягкий столбик света, чтобы предмет читался в траве */
-const beamMat = new THREE.MeshBasicMaterial({ color: "#ffe39a", transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-const beamGeo = new THREE.CylinderGeometry(0.05, 0.22, 2.2, 16, 1, true);
-
 function useAssets() {
   return useMemo(() => {
+    /** горстка подсолнечных и тыквенных семечек, лежащих на земле */
     const seed = () => {
-      const g = new THREE.SphereGeometry(1, 24, 18);
+      const base = new THREE.SphereGeometry(1, 28, 18);
+      const rand = rng(7);
       const parts: THREE.BufferGeometry[] = [];
-      for (const [x, y, z, r] of [[0, 0.02, 0, 0.2], [0.13, -0.13, 0.05, 1.7], [-0.12, -0.14, -0.04, -1.2]])
-        parts.push(part(g, "#f0b93a", [x, y, z], [0.35, r, 0.3], [0.1, 0.17, 0.065]), part(g, "#6a4214", [x, y, z], [0.35, r, 0.3], [0.014, 0.172, 0.068]));
+      for (let i = 0; i < 5; i++) {
+        const g = base.clone();
+        const pumpkin = i === 4;
+        const pos = g.attributes.position;
+        for (let k = 0; k < pos.count; k++) {
+          // капля: острый носик спереди
+          const x = pos.getX(k), y = pos.getY(k), z = pos.getZ(k);
+          const taper = z > 0 ? 1 - z * z * 0.7 : 1;
+          pos.setXYZ(k, x * 0.085 * taper, y * 0.038 * taper, z * 0.15);
+        }
+        g.computeVertexNormals();
+        paint(g, (x, _y, z, _n, c) => {
+          if (pumpkin) c.set(Math.abs(x) > 0.062 || Math.abs(z) > 0.125 ? "#b9a56e" : "#d8d2a8");
+          else c.set(Math.sin(x * 150 + z * 4) > 0.45 ? "#c9bfa6" : "#2a231d");
+        });
+        const a = i * 1.45 + rand();
+        const r = i === 0 ? 0 : 0.13 + rand() * 0.07;
+        g.deleteAttribute("uv");
+        g.rotateZ((rand() - 0.5) * 0.5);
+        g.rotateY(rand() * 6.28);
+        g.translate(Math.cos(a) * r, 0.036 + (i === 0 ? 0.035 : 0), Math.sin(a) * r);
+        parts.push(g);
+      }
       return mergeGeometries(parts);
     };
     const crystal = () => {
@@ -31,7 +51,8 @@ function useAssets() {
     return {
       seed: seed(), acorn: acornGeometry(), crystal: crystal(), ring,
       ball: new THREE.SphereGeometry(0.19, 32, 24),
-      bush: leafClusterGeometry(91, 260, 0.16, "#243f17", "#54782a"),
+      bush: sprigCluster(91, 34, 0.85, 0.85),
+      bushMat: sprigMaterial("broad", "#1d3812", "#5c8a2c"),
       berry: (() => {
         const rand = rng(14);
         const s = new THREE.SphereGeometry(0.055, 12, 10);
@@ -52,41 +73,33 @@ const TRINKET_COLOR = ["#c98a3a", "#66d6e0", "#9a7a52", "#dfe4ea", "#e0b23a"];
 
 function Pickup({ id, x, z, under, kind, a, index }: { id: string; x: number; z: number; under: boolean; kind: "seed" | "acorn" | "crystal" | "trinket"; a: Assets; index: number }) {
   const ref = useRef<THREE.Group>(null);
-  const spin = useRef<THREE.Group>(null);
-  const y = itemY(x, z, under) + 0.45;
-  useFrame((st) => {
-    const g = ref.current;
-    if (!g) return;
-    g.visible = !refs.collectedSeeds.has(id);
-    if (!g.visible || !spin.current) return;
-    spin.current.position.y = Math.sin(st.clock.elapsedTime * 2.4 + x) * 0.07;
-    spin.current.rotation.y = st.clock.elapsedTime * 1.2 + z;
+  // предметы просто лежат на земле: без свечения, парения и вращения
+  const y = itemY(x, z, under) + (kind === "seed" ? 0 : kind === "trinket" ? 0.08 : 0.17);
+  useFrame(() => {
+    if (ref.current) ref.current.visible = !refs.collectedSeeds.has(id);
   });
   return (
-    <group ref={ref} position={[x, y, z]}>
-      <group ref={spin}>
-        {kind === "seed" && (
-          <mesh geometry={a.seed} castShadow>
-            <meshStandardMaterial vertexColors emissive="#5a3500" roughness={0.3} metalness={0.25} />
-          </mesh>
-        )}
-        {kind === "acorn" && (
-          <mesh geometry={a.acorn} scale={1.35} castShadow rotation={[0.25, 0, 0.3]}>
-            <meshPhysicalMaterial vertexColors roughness={0.4} clearcoat={0.6} emissive="#2a1500" />
-          </mesh>
-        )}
-        {kind === "crystal" && (
-          <mesh geometry={a.crystal}>
-            <meshStandardMaterial vertexColors emissive="#5f7fd0" emissiveIntensity={1.1} roughness={0.1} metalness={0.2} flatShading />
-          </mesh>
-        )}
-        {kind === "trinket" && (
-          <mesh geometry={index === 1 ? a.ball : a.ring} rotation={[0.5, 0, 0]} castShadow>
-            <meshPhysicalMaterial color={TRINKET_COLOR[index]} emissive={TRINKET_COLOR[index]} emissiveIntensity={0.25} roughness={0.15} metalness={index === 1 ? 0.1 : 0.95} clearcoat={1} />
-          </mesh>
-        )}
-      </group>
-      <mesh geometry={beamGeo} material={beamMat} position={[0, 0.7, 0]} />
+    <group ref={ref} position={[x, y, z]} rotation={[0, x * 3.1 + z, 0]}>
+      {kind === "seed" && (
+        <mesh geometry={a.seed} castShadow receiveShadow scale={1.15}>
+          <meshStandardMaterial vertexColors roughness={0.55} />
+        </mesh>
+      )}
+      {kind === "acorn" && (
+        <mesh geometry={a.acorn} scale={1.15} castShadow receiveShadow rotation={[1.2, 0, 0.3]}>
+          <meshPhysicalMaterial vertexColors roughness={0.45} clearcoat={0.4} />
+        </mesh>
+      )}
+      {kind === "crystal" && (
+        <mesh geometry={a.crystal} castShadow>
+          <meshStandardMaterial vertexColors roughness={0.12} metalness={0.3} flatShading />
+        </mesh>
+      )}
+      {kind === "trinket" && (
+        <mesh geometry={index === 1 ? a.ball : a.ring} rotation={[index === 1 ? 0 : 1.35, 0, 0]} castShadow receiveShadow>
+          <meshPhysicalMaterial color={TRINKET_COLOR[index]} roughness={0.3} metalness={index === 1 ? 0.1 : 0.85} clearcoat={0.6} />
+        </mesh>
+      )}
     </group>
   );
 }
@@ -98,9 +111,7 @@ function Berry({ item, a }: { item: Item; a: Assets }) {
   });
   return (
     <group position={[item.x, groundHeight(item.x, item.z), item.z]}>
-      <mesh geometry={a.bush} position={[0, 0.5, 0]} scale={[0.8, 0.65, 0.8]} castShadow receiveShadow>
-        <meshStandardMaterial vertexColors roughness={0.8} side={THREE.DoubleSide} />
-      </mesh>
+      <mesh geometry={a.bush} material={a.bushMat} position={[0, 0.5, 0]} scale={[0.8, 0.65, 0.8]} castShadow receiveShadow userData={{ noAO: true }} />
       <mesh ref={ref} geometry={a.berry} castShadow>
         <meshPhysicalMaterial vertexColors roughness={0.15} clearcoat={1} />
       </mesh>
@@ -231,7 +242,6 @@ function Race() {
                   <torusGeometry args={[1.15, i === idx ? 0.09 : 0.05, 12, 48]} />
                   <meshBasicMaterial color={i === idx ? "#ffd34a" : "#8ab8ff"} toneMapped={false} />
                 </mesh>
-                {i === idx && <mesh geometry={beamGeo} material={beamMat} scale={[3, 5, 3]} position={[0, 3, 0]} />}
               </group>
             )
           )}

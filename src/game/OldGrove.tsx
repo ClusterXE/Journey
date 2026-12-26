@@ -5,6 +5,7 @@ import { TREE, PLATFORMS, BLIGHTS, ARCHES } from "./blight";
 import { daisyGeometry, bellflowerGeometry } from "./gfx/geometry";
 import { groundHeight } from "./world";
 import { useGame } from "./store";
+import { sprigCluster, sprigMaterial } from "./gfx/foliageTextures";
 
 const BARK = "#5b4330", MOSS = "#5f7d35";
 
@@ -35,6 +36,9 @@ export function OldGrove() {
   const top = PLATFORMS[PLATFORMS.length - 1];
   const heart = useRef<THREE.Mesh>(null);
   const awake = useGame((s) => [0, 1, 2, 3].every((i) => s.flags[`blight${i}`]));
+  const crown = useMemo(() => sprigCluster(77, 60, 0.6, 0.75), []);
+  const dim = useMemo(() => sprigMaterial("oak", "#1c3416", "#5c7e30"), []);
+  const bright = useMemo(() => sprigMaterial("oak", "#3f7424", "#c4e66a"), []);
   useFrame(({ clock }) => {
     if (heart.current) heart.current.position.y = groundHeight(top.x, top.z) + top.h + 0.6 + Math.sin(clock.elapsedTime * 2) * 0.15;
   });
@@ -49,9 +53,7 @@ export function OldGrove() {
           </mesh>
         ))}
         {Array.from({ length: 12 }, (_, i) => (
-          <mesh key={i} position={[Math.sin(i * 2.4) * (3 + (i % 3) * 1.5), 15 + (i % 4), Math.cos(i * 2.4) * (3 + (i % 3) * 1.5)]} castShadow>
-            <icosahedronGeometry args={[3, 1]} /><meshStandardMaterial color={awake ? "#8fbf4a" : "#4c6b30"} emissive="#c8e86a" emissiveIntensity={awake ? 0.25 : 0} flatShading />
-          </mesh>
+          <mesh key={i} position={[Math.sin(i * 2.4) * (3 + (i % 3) * 1.5), 15 + (i % 4), Math.cos(i * 2.4) * (3 + (i % 3) * 1.5)]} rotation={[0, i, 0]} scale={3.4} geometry={crown} material={awake ? bright : dim} castShadow userData={{ noAO: true }} />
         ))}
       </group>
       {PLATFORMS.map((p, i) => (
