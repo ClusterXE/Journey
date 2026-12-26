@@ -1,4 +1,4 @@
-// Густой многоярусный лес: папоротники, поляны, грибные круги, лучи света, листопад, грибы-батуты
+// Густой многоярусный лес: папоротники, поляны, грибные круги, листопад, грибы-батуты
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
@@ -85,13 +85,6 @@ export function Forest({ graphics }: { graphics: string }) {
       {BOUNCE.map(([x, z]) => (
         <mesh key={x} geometry={g.big} position={[x, groundHeight(x, z), z]} scale={[2.8, 2, 2.8]} castShadow>
           <meshStandardMaterial vertexColors roughness={0.6} side={THREE.DoubleSide} />
-        </mesh>
-      ))}
-      {/* лучи сквозь кроны */}
-      {[[3, 20], [-8, -8], [14, 34], [-30, 16], [28, -20], [-20, -36], [34, 50], [-46, -4]].map(([x, z]) => (
-        <mesh key={x} position={[x, groundHeight(x, z) + 7, z]} rotation={[0.25, 0, 0.3]} userData={{ noAO: true }}>
-          <cylinderGeometry args={[0.4, 2.4, 15, 16, 1, true]} />
-          <meshBasicMaterial color="#ffe7a8" transparent opacity={0.07} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
         </mesh>
       ))}
       <Drift n={Math.round(140 * k)} color="#d9a23c" size={0.16} fall={0.5} />

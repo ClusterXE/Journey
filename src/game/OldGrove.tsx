@@ -1,13 +1,13 @@
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { TREE, PLATFORMS, BLIGHTS, ARCHES } from "./blight";
+import { TREE, PLATFORMS, BLIGHTS } from "./blight";
 import { daisyGeometry, bellflowerGeometry } from "./gfx/geometry";
 import { groundHeight } from "./world";
 import { useGame } from "./store";
 import { sprigCluster, sprigMaterial } from "./gfx/foliageTextures";
 
-const BARK = "#5b4330", MOSS = "#5f7d35";
+const BARK = "#5b4330";
 
 function Blight({ x, z, i }: { x: number; z: number; i: number }) {
   const clean = useGame((s) => !!s.flags[`blight${i}`]);
@@ -64,12 +64,6 @@ export function OldGrove() {
       <mesh ref={heart} position={[top.x, 0, top.z]}>
         <octahedronGeometry args={[0.3, 0]} /><meshStandardMaterial color="#aef5c0" emissive="#6dffa0" emissiveIntensity={1.2} />
       </mesh>
-      {ARCHES.map((z) => (
-        <group key={z} position={[0, groundHeight(0, z) - 0.3, z]}>
-          <mesh scale={[1, 1.1, 1]} castShadow><torusGeometry args={[4.2, 0.55, 10, 40, Math.PI]} /><meshStandardMaterial color={BARK} roughness={1} /></mesh>
-          <mesh scale={[1, 1.1, 1]} position={[0, 0.25, 0]}><torusGeometry args={[4.25, 0.38, 6, 40, Math.PI]} /><meshStandardMaterial color={MOSS} roughness={1} /></mesh>
-        </group>
-      ))}
       {BLIGHTS.map(([x, z], i) => <Blight key={i} i={i} x={x} z={z} />)}
     </group>
   );

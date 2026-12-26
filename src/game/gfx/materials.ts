@@ -66,6 +66,20 @@ vec3 rjBump(vec3 pos, vec3 n, float hgt){
 }
 `;
 
+const CELLS = `
+// ближайшая точка в клетчатой сетке: x — расстояние, y — случайный номер клетки
+vec2 rjCell(vec2 p){
+  vec2 i = floor(p), f = fract(p), best = vec2(9.0, 0.0);
+  for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) {
+    vec2 g = vec2(float(a), float(b));
+    vec2 r = fract(sin(vec2(dot(i + g, vec2(127.1, 311.7)), dot(i + g, vec2(269.5, 183.3)))) * 43758.5453);
+    float d = length(g + r - f);
+    if (d < best.x) best = vec2(d, r.x);
+  }
+  return best;
+}
+`;
+
 export function terrainMaterial(bump: boolean) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
   m.onBeforeCompile = (sh) => {
@@ -76,7 +90,7 @@ export function terrainMaterial(bump: boolean) {
       sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvSplat = aSplat; vExtra = aExtra; vXZ = position.xz;");
     sh.fragmentShader =
       "uniform sampler2D uDetail; uniform vec3 c_grass, c_grass2, c_dirt, c_dirt2, c_rock, c_sand, c_snow;\n" +
-      "varying vec4 vSplat; varying vec3 vExtra; varying vec2 vXZ; float rjH; float rjWet;\n" + BUMP +
+      "varying vec4 vSplat; varying vec3 vExtra; varying vec2 vXZ; float rjH; float rjWet;\n" + BUMP + CELLS +
       sh.fragmentShader
         .replace(
           "#include <color_fragment>",
@@ -105,13 +119,26 @@ export function terrainMaterial(bump: boolean) {
             col *= 0.86 + 0.28 * d3.g;
             diffuseColor.rgb = col;
             rjH = dot(b, vec4(h.r * 0.045, h.g * 0.09, h.b * 0.16, h.a * 0.025)) * (1.0 - snow * 0.6);
+            // вблизи: камешки, комочки почвы, мох, трещины и травинки
+            float near = 1.0 - smoothstep(14.0, 34.0, length(vViewPosition));
+            vec2 peb = rjCell(vXZ * 4.0), crumb = rjCell(vXZ * 13.0);
+            float stone = smoothstep(0.42, 0.2, peb.x) * step(0.62, peb.y) * (b.y + b.w + b.z * 0.5) * near;
+            diffuseColor.rgb = mix(diffuseColor.rgb, c_rock * (0.6 + peb.y), stone);
+            diffuseColor.rgb *= 1.0 + (crumb.y - 0.5) * 0.35 * near;
+            float moss = smoothstep(0.5, 0.75, texture2D(uDetail, vXZ * 0.11).g) * (b.y * 0.6 + b.z);
+            diffuseColor.rgb = mix(diffuseColor.rgb, c_grass * (0.7 + crumb.y * 0.6), moss * 0.7);
+            float blades = texture2D(uDetail, vec2(vXZ.x * 2.6, vXZ.y * 0.7)).r;
+            diffuseColor.rgb *= 1.0 + (blades - 0.5) * 0.6 * b.x * near;
+            float crack = (1.0 - smoothstep(0.0, 0.08, abs(texture2D(uDetail, vXZ * 0.33).b - 0.5))) * b.y * near;
+            diffuseColor.rgb *= 1.0 - crack * 0.25;
+            rjH += (stone * (0.45 - peb.x) * 0.22 + (0.6 - crumb.x) * 0.018 - crack * 0.02) * near;
           }`
         )
         .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.28, rjWet);")
         .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${bump ? "normal = rjBump(-vViewPosition, normal, rjH);" : ""}`);
     injectDDGI(sh);
   };
-  m.customProgramCacheKey = () => `rj-terrain-${bump}`;
+  m.customProgramCacheKey = () => `rj-terrain2-${bump}`;
   return m;
 }
 

@@ -21,7 +21,6 @@ export function SkyEnvironment() {
     let alive = true;
     const apply = (tex: THREE.Texture) => {
       scene.environment = tex;
-      scene.background = tex;
       invalidate();
     };
     if (env.sky) apply(env.sky);
@@ -34,7 +33,6 @@ export function SkyEnvironment() {
     return () => {
       alive = false;
       scene.environment = null;
-      scene.background = null;
     };
   }, [scene, invalidate]);
 

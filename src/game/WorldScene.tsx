@@ -16,6 +16,8 @@ import { Biomes } from "./Biomes";
 import { Villagers } from "./Villagers";
 import { Secrets } from "./Secrets";
 import { Forest } from "./Forest";
+import { Ground } from "./Ground";
+import { DaySky, day, updateDay } from "./DaySky";
 import { OldGrove } from "./OldGrove";
 import { Gorge } from "./GorgeScene";
 import { fbm2 } from "./noise";
@@ -202,11 +204,13 @@ function Atmosphere({ graphics, surface, cave }: { graphics: string; surface: Re
 
     const x = menu ? 0 : Math.round(p.x), z = menu ? 0 : Math.round(p.z);
     const y = groundHeight(x, z);
+    updateDay(st.clock.elapsedTime);
+    l.color.copy(day.color);
     l.position.set(x + SUN_DIR.x * 50, y + SUN_DIR.y * 50, z + SUN_DIR.z * 50);
     l.target.position.set(x, y, z);
     l.target.updateMatrixWorld();
-    l.intensity = under ? 0 : SUN_INTENSITY;
-    scene.environmentIntensity = under ? 0.05 : 0.8;
+    l.intensity = under ? 0 : SUN_INTENSITY * day.light;
+    scene.environmentIntensity = under ? 0.05 : 0.8 - day.night * 0.6;
     scene.backgroundIntensity = under ? 0 : 1;
     const fog = scene.fog as THREE.Fog | null;
     if (fog) {
@@ -214,7 +218,7 @@ function Atmosphere({ graphics, surface, cave }: { graphics: string; surface: Re
       fog.near = under ? 9 : 40;
       fog.far = under ? 60 : 430;
     }
-    if (hemi.current) hemi.current.intensity = under ? 1.15 : 0.4;
+    if (hemi.current) hemi.current.intensity = under ? 1.15 : 0.4 + day.night * 0.35;
     // тёплый «свет грибов» рядом с героем, чтобы в норах всё читалось
     if (lantern.current) {
       lantern.current.intensity = under ? (useGame.getState().dialogue ? 9 : 4.5) : 0;
@@ -224,6 +228,7 @@ function Atmosphere({ graphics, surface, cave }: { graphics: string; surface: Re
 
   return (
     <>
+      <DaySky />
       <fog attach="fog" args={["#8fa6ae", 40, 430]} />
       <hemisphereLight ref={hemi} args={["#bcd4ff", "#5a5232", 0.4]} />
       <pointLight ref={lantern} intensity={0} distance={13} color="#ffcf94" />
@@ -262,6 +267,7 @@ export function World({ graphics }: { graphics: string }) {
         <Villagers />
         <Secrets />
         <Forest graphics={graphics} />
+        <Ground graphics={graphics} />
         <OldGrove />
         <Gorge />
         <Horizon graphics={graphics} />
