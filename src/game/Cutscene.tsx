@@ -8,6 +8,7 @@ import { INTRO, setFov, WASH_Z, GROTTO } from "./cine";
 import { groundHeight, PUDDLE } from "./world";
 import { caveFloor, caveSdf } from "./cave";
 import { playSplash } from "./audio";
+import { voicePlaying } from "./voiceover";
 import { dotTexture } from "./Foliage";
 
 const water = { time: { value: 0 }, ripple: { value: 0.1 } };
@@ -146,7 +147,7 @@ export function IntroDirector() {
     if (st.phase !== "intro" || st.tale) return;
 
     I.t += dt;
-    if (I.next || I.t > INTRO[I.index].dur) {
+    if (I.next || (I.t > INTRO[I.index].dur && !voicePlaying())) {
       I.next = false;
       I.t = 0;
       I.index++;

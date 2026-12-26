@@ -7,6 +7,7 @@ import { RaceTimer } from "./SidePanel";
 import { Ink, KeyHints, Cap, useMenuKeys } from "./kena";
 import { ITEMS, NPC_SPOTS } from "../game/world";
 import { voiceBlip } from "../game/audio";
+import { INTRO_VOICE, playVoice, stopVoice } from "../game/voiceover";
 import { INTRO } from "../game/cine";
 
 function wrap(a: number) {
@@ -128,12 +129,13 @@ function Compass() {
 }
 
 // печатает текст; пока печатает — персонаж «говорит»
-function useTypewriter(text: string, who: "hero" | "npc", voice: string, key: string) {
+function useTypewriter(text: string, who: "hero" | "npc", voice: string, key: string, voiceSrc?: string) {
   const [state, setState] = useState({ key: "", n: 0 });
   const n = state.key === key ? state.n : 0;
   useEffect(() => {
     if (!text) return;
-    voiceBlip(voice, key.length + text.length, text.length);
+    if (voiceSrc) playVoice(voiceSrc);
+    else voiceBlip(voice, key.length + text.length, text.length);
     refs.talking = who;
     setState({ key, n: 0 });
     let i = 0;
@@ -142,7 +144,7 @@ function useTypewriter(text: string, who: "hero" | "npc", voice: string, key: st
       setState((s) => ({ key, n: Math.max(s.key === key ? s.n : 0, i) }));
       if (i >= text.length) { clearInterval(id); refs.talking = null; }
     }, 34);
-    return () => { clearInterval(id); refs.talking = null; };
+    return () => { clearInterval(id); refs.talking = null; if (voiceSrc) stopVoice(); };
   }, [key]);
   const done = n >= text.length;
   useEffect(() => { if (done) refs.talking = null; }, [done, key]);
@@ -155,7 +157,8 @@ function IntroOverlay() {
   const who = INTRO[index]?.who ?? "Пип";
   const narr = who === "Рассказчик";
   const text = INTRO[index]?.text ?? "";
-  const { shown, done, finish } = useTypewriter(text, narr ? "npc" : "hero", narr ? "npc" : "hero", `intro-${index}`);
+  const voiceSrc = narr ? INTRO_VOICE[index] : undefined;
+  const { shown, done, finish } = useTypewriter(text, narr ? "npc" : "hero", narr ? "npc" : "hero", `intro-${index}`, voiceSrc);
   const next = () => {
     if (!done) finish();
     else refs.intro.next = true;

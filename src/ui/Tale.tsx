@@ -2,6 +2,7 @@ import { KeyHints } from "./kena";
 // Рисованный пролог: история родителей Пипа
 import { useEffect, useState } from "react";
 import { useGame } from "../game/store";
+import { PROLOGUE_VOICE, playVoice, stopVoice, voicePlaying } from "../game/voiceover";
 
 const DAD = "#8a6a4a", MOM = "#c9a27a", KID = "#a98a68", OLD = "#b8b3a8";
 type A = [x: number, y: number, scale: number, color: string, dir?: number];
@@ -58,7 +59,22 @@ export function Tale() {
   const page = pages[n];
   const next = () => (n < pages.length - 1 ? setN(n + 1) : end());
   useEffect(() => {
-    const t = setTimeout(next, 9000);
+    const src = PROLOGUE_VOICE[n];
+    if (!src) return;
+    playVoice(src);
+    return () => stopVoice();
+  }, [n]);
+  useEffect(() => {
+    let cancelled = false;
+    let t = 0;
+    const arm = (delay: number) => {
+      t = window.setTimeout(() => {
+        if (cancelled) return;
+        if (PROLOGUE_VOICE[n] && voicePlaying()) { arm(150); return; }
+        next();
+      }, delay);
+    };
+    arm(9000);
     const h = (e: KeyboardEvent) => {
       e.stopPropagation();
       if (e.repeat) return;
@@ -66,7 +82,7 @@ export function Tale() {
       else if (["Space", "Enter", "KeyE"].includes(e.code)) { e.preventDefault(); next(); }
     };
     window.addEventListener("keydown", h, true);
-    return () => { clearTimeout(t); window.removeEventListener("keydown", h, true); };
+    return () => { cancelled = true; clearTimeout(t); window.removeEventListener("keydown", h, true); };
   });
   return (
     <div className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-4 bg-black p-4 text-[#eceae4]" onClick={next}>
