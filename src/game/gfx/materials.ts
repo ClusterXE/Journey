@@ -80,9 +80,13 @@ vec2 rjCell(vec2 p){
 }
 `;
 
+/** фототекстуры лесной подстилки и грязи (подгружаются в Nature) */
+export const photo = { uPhMud: { value: null as THREE.Texture | null }, uPhLeaf: { value: null as THREE.Texture | null }, uPhOn: { value: 0 } };
+
 export function terrainMaterial(bump: boolean) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
   m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, photo);
     sh.uniforms.uDetail = { value: detailTexture() };
     for (const [k, v] of Object.entries(GROUND_PALETTE)) sh.uniforms[`c_${k}`] = { value: v };
     sh.vertexShader =
@@ -90,7 +94,7 @@ export function terrainMaterial(bump: boolean) {
       sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvSplat = aSplat; vExtra = aExtra; vXZ = position.xz;");
     sh.fragmentShader =
       "uniform sampler2D uDetail; uniform vec3 c_grass, c_grass2, c_dirt, c_dirt2, c_rock, c_sand, c_snow;\n" +
-      "varying vec4 vSplat; varying vec3 vExtra; varying vec2 vXZ; float rjH; float rjWet;\n" + BUMP + CELLS +
+      "varying vec4 vSplat; varying vec3 vExtra; varying vec2 vXZ; float rjH; float rjWet; uniform sampler2D uPhMud, uPhLeaf; uniform float uPhOn;\n" + BUMP + CELLS +
       sh.fragmentShader
         .replace(
           "#include <color_fragment>",
@@ -131,6 +135,10 @@ export function terrainMaterial(bump: boolean) {
             diffuseColor.rgb *= 1.0 + (blades - 0.5) * 0.6 * b.x * near;
             float crack = (1.0 - smoothstep(0.0, 0.08, abs(texture2D(uDetail, vXZ * 0.33).b - 0.5))) * b.y * near;
             diffuseColor.rgb *= 1.0 - crack * 0.25;
+            vec3 ph = mix(texture2D(uPhLeaf, vXZ * 0.23).rgb, texture2D(uPhMud, vXZ * 0.19).rgb, clamp(b.y, 0.0, 1.0));
+            float phk = uPhOn * (1.0 - clamp(b.z, 0.0, 1.0)) * (1.0 - clamp(b.x, 0.0, 1.0) * 0.45);
+            diffuseColor.rgb = mix(diffuseColor.rgb, ph * 1.3, phk * 0.8);
+            rjH += (dot(ph, vec3(0.333)) - 0.15) * 0.06 * phk * near;
             rjH += (stone * (0.45 - peb.x) * 0.22 + (0.6 - crumb.x) * 0.018 - crack * 0.02) * near;
           }`
         )

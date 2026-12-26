@@ -94,8 +94,6 @@ export function Trails({ graphics }: { graphics: string }) {
   });
   return (
     <group>
-      <Many geo={a.bush.wood} mat={a.bark} list={a.walls} />
-      <Many geo={a.bush.leaves!} mat={a.leaf} list={a.walls} />
       <Many geo={a.bush.leaves!} mat={a.leaf} list={a.scrub} lift={-1.6} />
       {[a.far, a.pine].map((t, i) => (
         <group key={i}><Many geo={t.wood} mat={a.bark} list={a.ring[i]} /><Many geo={t.leaves!} mat={a.crowns[i]} list={a.ring[i]} /></group>

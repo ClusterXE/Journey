@@ -1,3 +1,4 @@
+import { MODEL_TREES } from "./Nature";
 import { SPECIES, LEAF_SHAPE, makeTree } from "./trees";
 import { barkMaterial, sprigMaterial, sprigCluster, wind } from "./gfx/foliageTextures";
 import { cloverGeometry, broadleafGeometry, grassHeadGeometry, ivyRockGeometry } from "./gfx/plants";
@@ -241,7 +242,7 @@ function ForestTrees({ graphics }: { graphics: string }) {
     const out: Record<string, Place[]> = {};
     const rand = rng(555);
     for (const t of TREES) {
-      if (t.hero) continue;
+      if (t.hero || MODEL_TREES[t.kind]) continue;
       const tint = ["#ffffff", "#e4f2c4", "#fff0cf", "#cfe6d4"][Math.floor(rand() * 4)];
       (out[t.kind + Math.floor(rand() * 2)] ??= []).push({ x: t.x, y: groundHeight(t.x, t.z), z: t.z, ry: rand() * 6.28, s: t.s, tint });
     }
@@ -270,7 +271,7 @@ function ForestTrees({ graphics }: { graphics: string }) {
 // ── Камни, брёвна, пень: смешаны с землёй ────────────────────────────────
 function Solids() {
   const geos = useMemo(() => {
-    const rocks = mergeGeometries(ROCKS.map((r, i) => worldRock(r.x, r.z, r.s, i + 1)));
+    const rocks = worldRock(0, -400, 0.1, 1); // крупные камни теперь из моделей (Nature)
     const extra: THREE.BufferGeometry[] = [];
     const rand = rng(303);
     // осыпь вокруг крупных камней — плавный переход к траве

@@ -11,7 +11,6 @@ interface Kind { geo: () => THREE.BufferGeometry; n: number; size: number; lift:
 const KINDS: Kind[] = [
   { geo: () => new THREE.DodecahedronGeometry(1).scale(1, 0.55, 0.8), n: 14, size: 0.055, lift: 0.2, colors: ["#8a877c", "#6d665a", "#a59c88"], onPath: true, flat: false },
   { geo: () => new THREE.CircleGeometry(1, 7).scale(1, 0.55, 1).rotateX(-Math.PI / 2), n: 18, size: 0.13, lift: 0.12, colors: ["#8a5a24", "#b07a2c", "#6b4a22", "#7c7a2a"], onPath: true, flat: true },
-  { geo: () => new THREE.ConeGeometry(0.12, 1, 3).translate(0, 0.5, 0), n: 60, size: 0.22, lift: 0, colors: ["#4f7a2a", "#6c9436", "#3d6324", "#8aa644"], onPath: false, flat: false },
   { geo: () => new THREE.CylinderGeometry(0.04, 0.07, 1.6, 5).rotateZ(Math.PI / 2), n: 3, size: 0.3, lift: 0.08, colors: ["#5a3f28", "#6f5238"], onPath: true, flat: true },
 ];
 

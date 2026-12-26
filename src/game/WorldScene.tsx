@@ -17,6 +17,7 @@ import { Villagers } from "./Villagers";
 import { Secrets } from "./Secrets";
 import { Forest } from "./Forest";
 import { Ground } from "./Ground";
+import { Nature } from "./Nature";
 import { Trails } from "./TrailsScene";
 import { Enhance } from "./gfx/Enhance";
 const NIGHT_SKY = new THREE.Color("#3a5aa8"), NIGHT_GROUND = new THREE.Color("#0a1018");
@@ -277,6 +278,7 @@ export function World({ graphics }: { graphics: string }) {
         <Secrets />
         <Forest graphics={graphics} />
         <Ground graphics={graphics} />
+        <Nature graphics={graphics} />
         <Trails graphics={graphics} />
         <OldGrove />
         <Gorge />

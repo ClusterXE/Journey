@@ -22,6 +22,9 @@ function enhance(m: THREE.MeshStandardMaterial, plant: boolean) {
     const sway = plant ? `{
         vec3 w = (enM * vec4(transformed, 1.0)).xyz;
         float bend = clamp(transformed.y * 1.4, 0.0, 1.0);
+        #ifdef USE_INSTANCING
+          bend = max(bend, clamp((w.y - (enM * vec4(0.0, 0.0, 0.0, 1.0)).y) * 1.3, 0.0, 1.0));
+        #endif
         float ph = w.x * 0.6 + w.z * 0.45;
         vec3 off = vec3(sin(uEnTime * 1.7 + ph) * 0.07 + sin(uEnTime * 4.3 + ph * 3.0) * 0.02, 0.0, cos(uEnTime * 1.3 + ph) * 0.05);
         vec2 away = w.xz - uPip.xz;
@@ -73,7 +76,7 @@ export function Enhance({ graphics }: { graphics: string }) {
       if (!mesh.isMesh || (mesh as unknown as THREE.SkinnedMesh).isSkinnedMesh) return;
       const m = mesh.material as THREE.MeshStandardMaterial;
       if (!m.isMeshStandardMaterial || m.transparent || seen.has(m) || /rj-(terrain|cave)/.test(m.customProgramCacheKey())) return;
-      enhance(m, m.side === THREE.DoubleSide && m.vertexColors);
+      enhance(m, m.userData.plant || (m.side === THREE.DoubleSide && m.vertexColors));
     });
   });
   return null;
