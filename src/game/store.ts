@@ -1,6 +1,10 @@
 import { create } from "zustand";
 import type { Emote } from "./models/ratRig";
 import { SEEDS } from "./world";
+import type { Climb } from "./climb";
+
+/** запас выносливости */
+export const STAMINA_MAX = 135;
 
 export type Phase = "menu" | "intro" | "playing" | "dead" | "victory";
 export type Graphics = "low" | "medium" | "high" | "ultra";
@@ -94,7 +98,7 @@ export const useGame = create<GameState>((set, get) => ({
   phase: "menu",
   graphics: "high",
   hearts: 12,
-  stamina: 100,
+  stamina: STAMINA_MAX,
   detection: 0,
   chased: false,
   sneaking: false,
@@ -190,7 +194,7 @@ export const useGame = create<GameState>((set, get) => ({
       if (d.onDone === "metFrog") quest = Math.max(quest, 4);
       if (d.onDone === "metSparrow" && quest < 5) quest = 5;
       if (d.onDone === "playPim") set({ mini: true });
-      if (d.onDone?.startsWith("done_")) set({ hearts: 12, stamina: 100, toast: "Задание выполнено: здоровье восстановлено" });
+      if (d.onDone?.startsWith("done_")) set({ hearts: 12, stamina: STAMINA_MAX, toast: "Задание выполнено: здоровье восстановлено" });
       if (d.onDone && /^met[A-Z]/.test(d.onDone) && !get().flags[d.onDone]) set({ card: { title: d.npcName, icon: d.npcId } });
       set({ dialogue: null, cinBar: false, flags, quest });
       refs.talking = null;
@@ -222,6 +226,12 @@ export const refs = {
     underground: false,
     inGrass: 0,
     sneaking: false,
+    sneakQueued: false, // стойку сменили в прыжке — применится при приземлении
+    airSprint: false, // бежал ли в момент отрыва от земли
+    climb: null as Climb | null,
+    climbPhase: 0, // цикл лап при карабканье
+    climbCd: 0, // пауза перед повторным зацепом
+    climbJump: false,
     sprinting: false,
     runPose: false, // беговая стойка (на четырёх лапах), даже если сил уже нет
     winded: false, // выдохся: идёт шагом, пока силы не восстановятся
@@ -273,6 +283,13 @@ export function objectiveFor(quest: number): { x: number; z: number; label: stri
     case 5: return { x: 3, z: -48.5, label: "Воробей" };
     default: return { x: 0, z: -136, label: "Пик горы" };
   }
+}
+
+/** смена стойки: в прыжке и на стене только запоминается */
+export function toggleSneak() {
+  const p = refs.player;
+  if (p.grounded && !p.climb) p.sneaking = !p.sneaking;
+  else p.sneakQueued = !p.sneakQueued;
 }
 
 /** имя нарисованной иконки (см. src/ui/icons.tsx) */

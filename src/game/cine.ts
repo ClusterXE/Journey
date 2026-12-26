@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { refs, type DialogueState } from "./store";
 import { groundHeight, NPC_SPOTS, PUDDLE, ROCKS, TREES, LOGS, STUMP } from "./world";
 import { caveFloor as burrowFloor, caveWalkable, caveSdf } from "./cave";
+import { cameraBlocked } from "./collision";
 import type { Emote } from "./models/ratRig";
 
 /** dist — расстояние между собеседниками, head — высота морды собеседника */
@@ -42,7 +43,13 @@ export function beginStage(npcId: string) {
   const p = refs.player;
   stage.key = npcId;
   stage.lineKey = -1;
-  if (npcId === "cine") return;
+  if (npcId === "cine") {
+    // у кат-сцены нет собеседника: Пип остаётся там, где стоит, «смотрит» перед собой
+    stage.hx = p.x; stage.hz = p.z;
+    stage.nx = p.x + Math.sin(p.yaw) * 3; stage.nz = p.z + Math.cos(p.yaw) * 3;
+    p.vx = p.vz = p.speed = 0;
+    return;
+  }
   if (npcId === "peak") {
     stage.hx = p.x; stage.hz = p.z; stage.nx = p.x; stage.nz = p.z - 3;
     return;
@@ -77,9 +84,31 @@ export function beginStage(npcId: string) {
 const camPos = new THREE.Vector3();
 const look = new THREE.Vector3();
 
+/** доля луча «Пип → камера», свободная от стен, камней, стволов и рельефа */
+function clearFraction(from: THREE.Vector3, to: THREE.Vector3, under: boolean) {
+  const N = 24;
+  for (let i = 2; i <= N; i++) {
+    const u = i / N;
+    const x = from.x + (to.x - from.x) * u, y = from.y + (to.y - from.y) * u, z = from.z + (to.z - from.z) * u;
+    if (under ? caveSdf(x, y, z) > -0.3 : cameraBlocked(x, y, z)) return (i - 1) / N;
+  }
+  return 1;
+}
+
+/** планы кат-сцены: угол от взгляда Пипа, дистанция, высота */
+const CINE_SHOTS = [[2.4, 5.5, 2.6], [0.5, 2.2, 1.1], [-1.5, 3.4, 1.6], [3.1, 5.5, 3.2]];
+let cineAngle = 0;
+
+function cineShot(index: number, angle: number, sway: number, out: THREE.Vector3) {
+  const p = refs.player;
+  const [, dist, up] = CINE_SHOTS[index % 4];
+  return out.set(p.x + Math.sin(angle + sway) * dist, p.y + up, p.z + Math.cos(angle + sway) * dist);
+}
+
 export function dialogueCamera(camera: THREE.PerspectiveCamera, dlg: DialogueState, dt: number) {
   const p = refs.player;
   const first = stage.lineKey === -1;
+  const newLine = stage.lineKey !== dlg.index;
   if (stage.lineKey !== dlg.index) { stage.lineKey = dlg.index; stage.lineT = 0; }
   stage.lineT += dt;
   const speakingHero = dlg.lines[dlg.index]?.speaker === "hero";
@@ -87,11 +116,27 @@ export function dialogueCamera(camera: THREE.PerspectiveCamera, dlg: DialogueSta
   const push = Math.min(1, stage.lineT / 6) * 0.09; // медленный наезд
 
   if (dlg.npcId === "cine") {
-    // облёт вокруг Пипа: на каждую реплику свой план с медленным движением
-    const [ang, dist, up] = [[2.4, 5.5, 2.6], [0.5, 2.2, 1.1], [-1.5, 3.4, 1.6], [3.1, 7, 3.8]][dlg.index % 4];
-    const a = p.yaw + ang + stage.lineT * 0.06;
-    camPos.set(p.x + Math.sin(a) * dist, p.y + up, p.z + Math.cos(a) * dist);
+    // свой план на каждую реплику; камера лишь покачивается — сколько бы ни ждали, в стену не уедет
     look.set(p.x, p.y + 0.6, p.z);
+    if (newLine) {
+      // ищем ракурс, с которого Пипа ничего не заслоняет
+      const base = p.yaw + CINE_SHOTS[dlg.index % 4][0];
+      let best = -1e9;
+      for (const off of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, Math.PI]) {
+        let open = 1;
+        for (const sway of [-0.2, 0, 0.2]) open = Math.min(open, clearFraction(look, cineShot(dlg.index, base + off, sway, camPos), p.underground));
+        const score = open * 10 - Math.abs(off) * 0.4;
+        if (score > best) { best = score; cineAngle = base + off; }
+      }
+    }
+    cineShot(dlg.index, cineAngle, Math.sin(stage.lineT * 0.22) * 0.18, camPos);
+    const open = clearFraction(look, camPos, p.underground);
+    if (open < 1) {
+      // тесно: подъезжаем ближе и чуть приподнимаемся
+      camPos.lerpVectors(look, camPos, Math.max(0.2, open));
+      const lifted = camPos.y + (1 - open) * 0.7;
+      if (!(p.underground ? caveSdf(camPos.x, lifted, camPos.z) > -0.3 : cameraBlocked(camPos.x, lifted, camPos.z))) camPos.y = lifted;
+    }
     if (p.z < -55 && dlg.index % 4 === 3) look.set(0, 25, -230);
   } else if (dlg.npcId === "peak") {
     if (speakingHero) {
@@ -139,7 +184,10 @@ export function dialogueCamera(camera: THREE.PerspectiveCamera, dlg: DialogueSta
   }
 
   if (first) { camera.getWorldDirection(stage.look).multiplyScalar(4).add(camera.position); }
-  const k = 1 - Math.exp(-4.2 * dt);
+  // в кат-сцене — монтажная склейка: плавный перелёт прошивал бы скалы насквозь
+  const cut = dlg.npcId === "cine" && newLine;
+  if (cut) stage.look.copy(look);
+  const k = cut ? 1 : 1 - Math.exp(-4.2 * dt);
   camera.position.lerp(camPos, k);
   stage.look.lerp(look, 1 - Math.exp(-5.5 * dt));
   camera.lookAt(stage.look);

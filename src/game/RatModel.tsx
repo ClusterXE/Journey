@@ -4,6 +4,7 @@ import { useFrame } from "@react-three/fiber";
 import { refs, useGame } from "./store";
 import { createRatRig, defaultInput, PALETTES } from "./models/ratRig";
 import { ROLL_TIME } from "./Player";
+import { groundHeight } from "./world";
 
 // Пип: скелет + скиннинг, ходьба на задних лапах, галоп на четырёх при ускорении
 export function RatModel({ furLevel }: { furLevel: string }) {
@@ -19,15 +20,18 @@ export function RatModel({ furLevel }: { furLevel: string }) {
     const inp = input.current;
     const staged = !!g.dialogue || g.phase === "intro";
 
-    inp.speed = p.speed;
+    const climbing = !!p.climb && !staged;
+    inp.climb = climbing ? 1 : 0;
+    inp.climbPhase = p.climbPhase;
+    inp.speed = climbing ? 0 : p.speed;
     inp.sprint = p.runPose && !staged;
     inp.sneak = p.sneaking && !staged;
-    inp.grounded = p.grounded;
+    inp.grounded = p.grounded || climbing;
     inp.vy = p.vy;
     inp.gnaw = p.gnawing && !staged;
     inp.bite = p.biteT > 0 && !staged ? p.biteT / 0.38 : 0;
     inp.scared = g.chased;
-    inp.floorY = p.y;
+    inp.floorY = climbing ? groundHeight(p.x, p.z) : p.y; // на стене хвост свисает вниз
     inp.crouch = 0;
     inp.lookYaw = 0;
     inp.talking = false;

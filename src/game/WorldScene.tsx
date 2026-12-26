@@ -272,7 +272,7 @@ export function World({ graphics }: { graphics: string }) {
         <Litter count={graphics === "low" ? 500 : graphics === "medium" ? 1300 : 3000} />
         <Flora graphics={graphics} />
         <Biomes graphics={graphics} />
-        <Villagers />
+        <group userData={{ noFade: true }}><Villagers /></group>
         <Secrets />
         <Forest graphics={graphics} />
         <Ground graphics={graphics} />

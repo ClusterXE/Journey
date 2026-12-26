@@ -4,6 +4,10 @@ import { rail } from "./gorge";
 import { TREES, ROCKS, LOGS, STUMP, PROPS, NPC_SPOTS, WORLD, groundHeight, clamp } from "./world";
 import { caveWalkable } from "./cave";
 import { ARCH_W } from "./Foliage";
+import { rockReady, rockTop } from "./climb";
+import { WALL } from "./trails";
+import { TREE as OLD_TREE } from "./blight";
+import { cx as gorgeX, HALF, baseY } from "./gorge";
 
 interface Body { x: number; y: number; z: number }
 
@@ -45,7 +49,10 @@ export function collide(p: Body, nx: number, ny: number, nz: number) {
     const cx = q.ax + ux * t, cz = q.az + uz * t, d = Math.hypot(nx - cx, nz - cz), rad = q.r + 0.25;
     if (d < rad && d > 0.001) { nx = cx + ((nx - cx) / d) * rad; nz = cz + ((nz - cz) / d) * rad; }
   }
-  for (const r of ROCKS) {
+  for (let i = 0; i < ROCKS.length; i++) {
+    // у загруженных валунов — настоящая форма (проверяется в Player), на них можно залезть
+    if (rockReady(i)) continue;
+    const r = ROCKS[i];
     const dx = nx - r.x, dz = nz - r.z;
     const d = Math.hypot(dx, dz);
     const rad = 0.93 * r.s + 0.25;
@@ -118,18 +125,37 @@ export function pushOutSolids(x: number, z: number, pad: number, dirX = 0, dirZ 
 function cameraSolid(x: number, y: number, z: number): boolean {
   for (const t of TREES) {
     if (Math.abs(x - t.x) > 3 * t.s || Math.abs(z - t.z) > 3 * t.s) continue;
+    // тонкий молодняк камеру не толкает — он растворяется перед героем
+    if (t.kind === "sapling" || t.kind === "snag") continue;
     const r = trunkRadius(t) + 0.15;
     const dx = x - t.x, dz = z - t.z;
     if (dx * dx + dz * dz >= r * r) continue;
     if (t.hollow && Math.abs(dx) <= ARCH_W * t.s + 0.1 && y < groundHeight(t.x, t.z) + 1.7 * t.s) continue;
     if (y < groundHeight(t.x, t.z) + 12 * t.s) return true;
   }
-  for (const r of ROCKS) {
+  if (y < rockTop(x, z) + 0.15) return true;
+  for (let i = 0; i < ROCKS.length; i++) {
+    if (rockReady(i)) continue;
+    const r = ROCKS[i];
     const dx = x - r.x, dz = z - r.z, rad = 0.85 * r.s + 0.15;
     if (dx * dx + dz * dz < rad * rad && y < groundHeight(r.x, r.z) + 1.0 * r.s + 0.1) return true;
   }
   const dx = x - STUMP.x, dz = z - STUMP.z;
   return dx * dx + dz * dz < STUMP.r * STUMP.r && y < groundHeight(STUMP.x, STUMP.z) + 3.6;
+}
+
+/** точка, где камере кат-сцены не место: рельеф, стволы, камни, стены ущелья */
+export function cameraBlocked(x: number, y: number, z: number): boolean {
+  const g = groundHeight(x, z);
+  if (y < g + 0.3 || cameraSolid(x, y, z)) return true;
+  if (z < -63 && Math.abs(x - gorgeX(z)) > HALF - 0.6) return true;
+  // входная арка ущелья
+  if (Math.abs(z + 66) < 1.5) {
+    const d = Math.hypot(x, y - baseY(-66));
+    if (d > 4.8 && d < 8) return true;
+  }
+  if (Math.hypot(x - OLD_TREE.x, z - OLD_TREE.z) < 2.8) return true;
+  return y < g + 1.9 && WALL.some(([a, b]) => Math.abs(x - a) < 1.3 && Math.abs(z - b) < 1.3);
 }
 
 /** доля пути от цели к камере (0..1), до которой камера свободна от стволов и камней */

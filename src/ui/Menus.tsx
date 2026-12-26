@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { OptionsScreen } from "./Options";
 import { Fog, Ink, Divider, KeyHints, useMenuKeys } from "./kena";
-import { useGame, refs } from "../game/store";
+import { useGame, refs, STAMINA_MAX } from "../game/store";
 import { WORLD, groundHeight } from "../game/world";
 import { playQuest } from "../game/audio";
 import { stage } from "../game/cine";
@@ -24,6 +24,8 @@ export function resetRun(full: boolean) {
   refs.player.vx = 0; refs.player.vy = 0; refs.player.vz = 0;
   refs.player.underground = false;
   refs.player.sneaking = false;
+  refs.player.sneakQueued = false; refs.player.airSprint = false;
+  refs.player.climb = null; refs.player.climbCd = 0; refs.player.climbJump = false;
   refs.player.speed = 0; refs.player.sprinting = false; refs.player.runPose = false; refs.player.winded = false; refs.player.grounded = true;
   refs.player.doubled = false; refs.player.jumped = false; refs.player.flipT = 0; refs.player.rollT = 0; refs.player.takeoffY = refs.player.y;
   refs.talking = null;
@@ -37,7 +39,7 @@ export function resetRun(full: boolean) {
   refs.predReset += 1;
   refs.predators.forEach((p) => { p.alert = 0; p.chasing = false; });
   st.set({
-    hearts: 12, stamina: 100, detection: 0, chased: false,
+    hearts: 12, stamina: STAMINA_MAX, detection: 0, chased: false,
     dialogue: null, cinBar: false, prompt: null, card: null, tutorial: null, menu: null,
     gnawProgress: 0, gnawing: false, gnawTarget: null,
   });

@@ -5,7 +5,8 @@ import { storyDialogue, villagerDialogue, live, LOOT } from "./extras";
 import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { refs, useGame, objectiveFor } from "./store";
+import { refs, useGame, objectiveFor, toggleSneak, STAMINA_MAX } from "./store";
+import { tryGrab, updateClimb, dropClimb, rockTop } from "./climb";
 import { groundHeight, terraceHeight, BURROW_PORTALS, GNAW_SPOTS, SEEDS, ITEMS, NPC_SPOTS, PLACES, RACE_POINTS, RACE_LIMIT, POND, grassDensity, streamDistance } from "./world";
 import { caveFloor as burrowFloor, caveSdf, LAKE } from "./cave";
 import { collide, collideCave, cameraFreeFraction } from "./collision";
@@ -37,6 +38,8 @@ export function Player({ furLevel }: { furLevel: string }) {
   const regenT = useRef(0);
   const ePressed = useRef(false);
   const camSnap = useRef(false);
+  const camHeight = useRef(1.3);
+  const camNear = useRef(0.92);
 
   useEffect(() => {
     const mark = (e: KeyboardEvent, v: boolean) => {
@@ -67,10 +70,12 @@ export function Player({ furLevel }: { furLevel: string }) {
       if (isBite && !(e as any).repeat && useGame.getState().phase === "playing") refs.player.biteQueued = true;
       // в диалоге E обрабатывает плашка реплик — иначе разговор тут же начинался заново
       if (isE && !(e as any).repeat && !useGame.getState().dialogue && useGame.getState().phase === "playing") ePressed.current = true;
-      if (isC && !(e as any).repeat && useGame.getState().phase === "playing") refs.player.sneaking = !refs.player.sneaking;
+      if (isC && !(e as any).repeat && useGame.getState().phase === "playing") toggleSneak();
       if (isSpace) {
         const p = refs.player;
-        if (p.grounded && useGame.getState().phase === "playing" && !useGame.getState().dialogue) {
+        if (p.climb) {
+          if (!e.repeat) p.climbJump = true;
+        } else if (p.grounded && useGame.getState().phase === "playing" && !useGame.getState().dialogue) {
           p.vy = p.sneaking ? 5 : 6.8;
           p.grounded = false;
           p.takeoffY = p.y;
@@ -184,11 +189,15 @@ export function Player({ furLevel }: { furLevel: string }) {
     if (st.dialogue) {
       if (stage.key !== st.dialogue.npcId) beginStage(st.dialogue.npcId);
     } else if (stage.key) {
-      // после разговора камера остаётся за спиной, лицом к собеседнику
-      refs.cam.yaw = Math.atan2(stage.nx - stage.hx, stage.nz - stage.hz);
+      // после разговора камера остаётся за спиной, лицом к собеседнику (после кат-сцены — как была)
+      if (stage.key !== "cine") refs.cam.yaw = Math.atan2(stage.nx - stage.hx, stage.nz - stage.hz);
       stage.key = null;
     }
     const inDialogue = !!st.dialogue;
+    if (inDialogue) { dropClimb(); p.climbJump = false; }
+    if (p.climbCd > 0) p.climbCd -= dt;
+    // стойка, выбранная в прыжке, применяется только на земле
+    if (p.sneakQueued && p.grounded && !p.climb) { p.sneaking = !p.sneaking; p.sneakQueued = false; }
 
     const k = refs.keys;
     const fwdIn = (k["keyw"] || k["w"] || k["ц"] || k["arrowup"] ? 1 : 0) - (k["keys"] || k["s"] || k["ы"] || k["arrowdown"] ? 1 : 0);
@@ -199,7 +208,9 @@ export function Player({ furLevel }: { furLevel: string }) {
     // Усталость с гистерезисом: силы на нуле → крысёнок остаётся в беговой стойке, но идёт шагом,
     // пока силы не вернутся до порога. Без гистерезиса скорость и стойка дёргались на границе.
     if (p.winded && stamina >= (sprintHeld ? WIND_RECOVER_HELD : WIND_RECOVER)) p.winded = false;
-    const canSprint = sprintIntent && !p.winded && stamina > 0;
+    // в воздухе бег не включить и не выключить: действует то, что было при отрыве
+    const canSprint = (p.grounded ? sprintIntent : p.airSprint) && !p.winded && stamina > 0;
+    if (p.grounded) p.airSprint = canSprint;
 
     let targetSpeed = 0;
     if (!inDialogue && (fwdIn !== 0 || sideIn !== 0)) {
@@ -231,14 +242,15 @@ export function Player({ furLevel }: { furLevel: string }) {
       // подходим на своё место напротив собеседника
       const dx = stage.hx - p.x, dz = stage.hz - p.z;
       const d = Math.hypot(dx, dz);
-      const v = d > 0.04 ? Math.min(3, d * 4) : 0;
+      // в кат-сцене собеседника нет — никуда не идём
+      const v = d > 0.04 && st.dialogue?.npcId !== "cine" ? Math.min(3, d * 4) : 0;
       p.vx = d > 0.001 ? (dx / d) * v : 0;
       p.vz = d > 0.001 ? (dz / d) * v : 0;
     }
     p.speed = Math.hypot(p.vx, p.vz);
     // p.sprinting — реальный быстрый бег (шум, поле зрения); p.runPose — беговая стойка на четырёх лапах
     p.sprinting = canSprint && p.speed > 4.5;
-    p.runPose = sprintIntent && p.speed > (p.runPose ? 0.5 : 2.5);
+    if (p.grounded) p.runPose = sprintIntent && p.speed > (p.runPose ? 0.5 : 2.5);
 
     let newStam = stamina;
     if (canSprint && p.speed > 1) {
@@ -246,55 +258,74 @@ export function Player({ furLevel }: { furLevel: string }) {
       if (newStam <= 0) p.winded = true;
     } else {
       // на бегу «через усталость» силы возвращаются медленнее, чем в покое
-      newStam = Math.min(100, stamina + dt * (p.sneaking ? 14 : p.winded && p.runPose ? 6 : 10));
+      newStam = Math.min(STAMINA_MAX, stamina + dt * (p.climb ? 0 : p.sneaking ? 15 : p.winded && p.runPose ? 7 : 12));
+    }
+    let hidden = false;
+    const wasGrounded = p.grounded;
+    // зацепиться за уступ или валун, если игрок идёт прямо на него
+    if (!p.climb && !p.underground && !inDialogue && fwdIn > 0 && stamina > 8 && tryGrab(wishX, wishZ, dt)) {
+      p.runPose = false; p.airSprint = false; p.flipT = 0; p.rollT = 0;
+    }
+    if (p.climb) {
+      const drain = updateClimb(fwdIn, sideIn, newStam, dt);
+      newStam = Math.max(0, newStam - drain * (st.flags.squirrelDone ? 0.5 : 1) * dt);
+    } else {
+      p.climbJump = false;
+      p.vy -= 22 * dt;
+      if (p.vy < -18) p.vy = -18;
+
+      let nx = p.x + p.vx * dt;
+      let nz = p.z + p.vz * dt;
+      let ny = p.y + p.vy * dt;
+
+      if (!p.underground && !inDialogue) {
+        const c = collide(p, nx, ny, nz);
+        nx = c.x; nz = c.z; hidden = c.hidden;
+      } else if (p.underground && !inDialogue) {
+        const c = collideCave(p, nx, nz, !refs.gnawed.has("blockage"));
+        if (c.x !== nx || c.z !== nz) { p.vx *= 0.6; p.vz *= 0.6; }
+        nx = c.x; nz = c.z;
+      }
+
+      // уступы террас непроходимы пешком: их нужно перепрыгнуть
+      if (!p.underground && !inDialogue) {
+        const wall = (tx: number, tz: number) => {
+          // валуны: щупаем чуть впереди — это толщина тела
+          const mx = tx - p.x, mz = tz - p.z, ml = Math.hypot(mx, mz) || 1;
+          const ahead = rockTop(tx + (mx / ml) * 0.22, tz + (mz / ml) * 0.22);
+          if (ahead - p.y > (p.grounded ? (ml + 0.22) * 1.25 : 0.12 + Math.max(0, p.vy) * dt)
+            && ahead > rockTop(p.x + (mx / ml) * 0.22, p.z + (mz / ml) * 0.22) + 0.004) return true;
+          const rise = groundHeight(tx, tz) - p.y;
+          const run = Math.hypot(tx - p.x, tz - p.z);
+          if (rise <= (p.grounded ? Math.max(0.04, run * 1.35) : 0.2 + Math.max(0, p.vy) * dt)) return false;
+          return Math.abs(terraceHeight(tx, tz) - terraceHeight(p.x, p.z)) > 0.02;
+        };
+        if (wall(nx, nz)) {
+          if (!wall(nx, p.z)) { nz = p.z; p.vz = 0; }
+          else if (!wall(p.x, nz)) { nx = p.x; p.vx = 0; }
+          else { nx = p.x; nz = p.z; p.vx = p.vz = 0; }
+        }
+      }
+
+      let floorY = p.underground ? burrowFloor(nx, nz) : groundHeight(nx, nz);
+      if (!p.underground) {
+        const rock = rockTop(nx, nz);
+        if (rock > floorY && p.y >= rock - 0.45) floorY = rock;
+      }
+      if (!p.underground)
+        for (const f of PLATFORMS) {
+          const top = groundHeight(f.x, f.z) + f.h;
+          if (top > floorY && p.y >= top - 0.3 && Math.hypot(nx - f.x, nz - f.z) < f.r) floorY = top;
+        }
+      if (ny <= floorY) { ny = floorY; p.vy = 0; p.grounded = true; }
+      // на спуске по склону лапы «прилипают» к земле — иначе крысёнок парит и дёргает анимацию полёта
+      else if (wasGrounded && p.vy <= 0 && ny - floorY < 0.1 + Math.hypot(nx - p.x, nz - p.z) * 1.5) { ny = floorY; p.vy = 0; p.grounded = true; }
+      else p.grounded = ny - floorY < 0.05;
+
+      p.x = nx; p.z = nz; p.y = ny;
     }
     if (newStam !== stamina) st.set({ stamina: newStam });
 
-    p.vy -= 22 * dt;
-    if (p.vy < -18) p.vy = -18;
-
-    let nx = p.x + p.vx * dt;
-    let nz = p.z + p.vz * dt;
-    let ny = p.y + p.vy * dt;
-
-    let hidden = false;
-    if (!p.underground && !inDialogue) {
-      const c = collide(p, nx, ny, nz);
-      nx = c.x; nz = c.z; hidden = c.hidden;
-    } else if (p.underground && !inDialogue) {
-      const c = collideCave(p, nx, nz, !refs.gnawed.has("blockage"));
-      if (c.x !== nx || c.z !== nz) { p.vx *= 0.6; p.vz *= 0.6; }
-      nx = c.x; nz = c.z;
-    }
-
-    // уступы террас непроходимы пешком: их нужно перепрыгнуть
-    if (!p.underground && !inDialogue) {
-      const wall = (tx: number, tz: number) => {
-        const rise = groundHeight(tx, tz) - p.y;
-        const run = Math.hypot(tx - p.x, tz - p.z);
-        if (rise <= (p.grounded ? Math.max(0.04, run * 1.35) : 0.2 + Math.max(0, p.vy) * dt)) return false;
-        return Math.abs(terraceHeight(tx, tz) - terraceHeight(p.x, p.z)) > 0.02;
-      };
-      if (wall(nx, nz)) {
-        if (!wall(nx, p.z)) { nz = p.z; p.vz = 0; }
-        else if (!wall(p.x, nz)) { nx = p.x; p.vx = 0; }
-        else { nx = p.x; nz = p.z; p.vx = p.vz = 0; }
-      }
-    }
-
-    let floorY = p.underground ? burrowFloor(nx, nz) : groundHeight(nx, nz);
-    if (!p.underground)
-      for (const f of PLATFORMS) {
-        const top = groundHeight(f.x, f.z) + f.h;
-        if (top > floorY && p.y >= top - 0.3 && Math.hypot(nx - f.x, nz - f.z) < f.r) floorY = top;
-      }
-    const wasGrounded = p.grounded;
-    if (ny <= floorY) { ny = floorY; p.vy = 0; p.grounded = true; }
-    // на спуске по склону лапы «прилипают» к земле — иначе крысёнок парит и дёргает анимацию полёта
-    else if (wasGrounded && p.vy <= 0 && ny - floorY < 0.1 + Math.hypot(nx - p.x, nz - p.z) * 1.5) { ny = floorY; p.vy = 0; p.grounded = true; }
-    else p.grounded = ny - floorY < 0.05;
-
-    p.x = nx; p.z = nz; p.y = ny;
     // переворот в воздухе и перекат: перекат — только если прыгали с возвышенности
     if (p.flipT > 0) p.flipT = p.grounded ? 0 : Math.min(1, p.flipT + dt / FLIP_TIME);
     if (p.grounded) {
@@ -315,7 +346,7 @@ export function Player({ furLevel }: { furLevel: string }) {
       if (p.speed < push) { p.vx = Math.sin(p.yaw) * push; p.vz = Math.cos(p.yaw) * push; }
     }
     // в дупле и бревне крысёнка не видно — как в густой траве
-    p.inGrass = !p.underground ? (hidden ? 1 : grassDensity(p.x, p.z)) : 0;
+    p.inGrass = !p.underground && !p.climb ? (hidden ? 1 : grassDensity(p.x, p.z)) : 0;
 
     if (p.grounded && p.speed > 1 && !inDialogue) {
       stepT.current -= dt * (p.sprinting ? 1.8 : 1);
@@ -420,13 +451,13 @@ export function Player({ furLevel }: { furLevel: string }) {
           if (n >= 3 && st.quest === 3) { playQuest(); st.set({ toast: "Мила будет довольна! Иди к ручью, к лягушке Ква" }); }
         } else if (cur.kind === "portalDown") {
           const portal = BURROW_PORTALS.find((q) => q.id === cur.id)!;
-          p.underground = true; p.x = portal.bottom.x; p.z = portal.bottom.z;
+          dropClimb(); p.underground = true; p.x = portal.bottom.x; p.z = portal.bottom.z;
           p.y = burrowFloor(p.x, p.z) + 0.5; p.vy = 0;
           camSnap.current = true;
           st.set({ toast: "Ты спустился в гроты — пахнет корнями и грибами" });
         } else if (cur.kind === "portalUp") {
           const portal = BURROW_PORTALS.find((q) => q.id === cur.id)!;
-          p.underground = false; p.x = portal.top.x + 1.5; p.z = portal.top.z + 1.5;
+          dropClimb(); p.underground = false; p.x = portal.top.x + 1.5; p.z = portal.top.z + 1.5;
           p.y = groundHeight(p.x, p.z) + 0.5; p.vy = 0;
           camSnap.current = true;
           st.set({ toast: "Ты выбрался на поверхность. Пригнись — лес следит!" });
@@ -436,7 +467,7 @@ export function Player({ furLevel }: { furLevel: string }) {
         } else if (cur.kind === "berry") {
           refs.berryReady[cur.id] = refs.time + 45;
           playPickup();
-          st.set({ hearts: Math.min(12, st.hearts + 1), stamina: Math.min(100, st.stamina + 35), toast: "Сочная ежевика! +здоровье и силы" });
+          st.set({ hearts: Math.min(12, st.hearts + 1), stamina: Math.min(STAMINA_MAX, st.stamina + 35), toast: "Сочная ежевика! +здоровье и силы" });
         } else if (cur.kind === "drink") {
           const since = refs.time - lastDrink.current;
           if (since < 20) {
@@ -445,7 +476,7 @@ export function Player({ furLevel }: { furLevel: string }) {
             lastDrink.current = refs.time;
             playPickup();
             st.set({
-              stamina: 100,
+              stamina: STAMINA_MAX,
               hearts: Math.min(12, st.hearts + 1),
               toast: "Холодная вкусная вода! Стамина полна, +здоровье",
             });
@@ -587,6 +618,7 @@ export function Player({ furLevel }: { furLevel: string }) {
       if (d < 1.35 && yOk && p.iframes <= 0 && !p.underground && !inDialogue) {
         const halves = pr.id.startsWith("owl") ? 6 : pr.id.startsWith("snake") ? 4 : 5;
         p.iframes = 1.6;
+        dropClimb();
         const dx = p.x - pr.x, dz = p.z - pr.z;
         const l = Math.hypot(dx, dz) || 1;
         p.vx = (dx / l) * 9; p.vz = (dz / l) * 9; p.vy = 5; p.grounded = false;
@@ -601,7 +633,8 @@ export function Player({ furLevel }: { furLevel: string }) {
     if (group.current) {
       group.current.position.set(p.x, p.y, p.z);
       let targetYaw: number | null = null;
-      if (p.speed > 0.4) targetYaw = Math.atan2(p.vx, p.vz);
+      if (p.climb) targetYaw = Math.atan2(p.climb.dx, p.climb.dz);
+      else if (p.speed > 0.4) targetYaw = Math.atan2(p.vx, p.vz);
       else if (inDialogue) targetYaw = Math.atan2(stage.nx - p.x, stage.nz - p.z);
       if (targetYaw !== null) {
         const dy = Math.atan2(Math.sin(targetYaw - p.yaw), Math.cos(targetYaw - p.yaw));
@@ -620,10 +653,13 @@ export function Player({ furLevel }: { furLevel: string }) {
       setFov(cam, p.sprinting ? 66 : 58, dt);
       const yaw = refs.cam.yaw;
       const pitch = refs.cam.pitch;
-      let dist = p.sneaking ? refs.cam.dist * 0.82 : refs.cam.dist * 0.92;
+      // смена стойки не дёргает камеру
+      camNear.current = THREE.MathUtils.damp(camNear.current, p.sneaking ? 0.82 : 0.92, 5, dt);
+      camHeight.current = THREE.MathUtils.damp(camHeight.current, p.sneaking ? 0.95 : p.runPose ? 1.05 : 1.3, 5, dt);
+      let dist = refs.cam.dist * camNear.current;
       if (p.underground) dist = Math.min(dist, 4.4);
       if (hidden) dist = Math.min(dist, 2.6);
-      const cy = p.y + (p.sneaking ? 0.95 : p.runPose ? 1.05 : 1.3);
+      const cy = p.y + camHeight.current;
       camTarget.set(p.x, cy, p.z);
       const cx = p.x - Math.sin(yaw) * Math.cos(pitch) * dist;
       const cz = p.z - Math.cos(yaw) * Math.cos(pitch) * dist;

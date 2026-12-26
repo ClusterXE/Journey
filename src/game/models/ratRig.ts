@@ -32,6 +32,8 @@ export interface RatInput {
   old: number; // 0..1 сутулость
   floorY: number; // мировая высота пола — для хвоста
   tuck?: number; // 0..1 группировка в сальто и перекате
+  climb?: number; // 1 — висит на стене
+  climbPhase?: number; // цикл перехватов лапами
 }
 
 export const defaultInput = (): RatInput => ({
@@ -204,7 +206,7 @@ export function createRatRig(graphics: string, palette: RatPalette, key: string,
   // ── состояние анимации ──
   const st = {
     phase: 0, quad: 0, sneak: 0, move: 0, air: 0, crouch: 0, gnaw: 0, talk: 0, emoteW: 0,
-    emote: "idle" as Emote, emoteT: 0, blink: 2, ear: 3, earT: 0, look: 0, pitch: 0, land: 0, wasAir: false,
+    emote: "idle" as Emote, emoteT: 0, climb: 0, blink: 2, ear: 3, earT: 0, look: 0, pitch: 0, land: 0, wasAir: false,
   };
 
   const tmpA = V(), tmpB = V(), tmpC = V(), tmpD = V(), tmpE = V();
@@ -290,8 +292,12 @@ export function createRatRig(graphics: string, palette: RatPalette, key: string,
     const B = rig.bones;
     const moving = inp.speed > 0.15;
     st.move = damp(st.move, moving ? Math.min(1, inp.speed / 3) : 0, 10, dt);
-    st.quad = damp(st.quad, inp.sprint && moving ? 1 : 0, 8, dt);
-    st.sneak = damp(st.sneak, inp.sneak ? 1 : 0, 8, dt);
+    // в воздухе стойка не меняется; после приземления — плавный переход
+    if (inp.grounded) {
+      st.quad = damp(st.quad, inp.sprint && moving ? 1 : 0, 6, dt);
+      st.sneak = damp(st.sneak, inp.sneak ? 1 : 0, 6, dt);
+    }
+    st.climb = damp(st.climb, inp.climb ?? 0, 12, dt);
     st.air = damp(st.air, inp.grounded ? 0 : 1, 14, dt);
     st.crouch = damp(st.crouch, inp.crouch, 5, dt);
     st.gnaw = damp(st.gnaw, inp.gnaw || inp.bite > 0 ? 1 : 0, 16, dt);
@@ -365,6 +371,7 @@ export function createRatRig(graphics: string, palette: RatPalette, key: string,
     hy += st.talk * Math.sin(t * 1.7) * 0.1;
     if (!moving && em === "idle") { hy += Math.sin(t * 0.55) * 0.3; hx += Math.sin(t * 0.9) * 0.05; }
     hx += st.gnaw * (0.3 + Math.sin(t * 26) * 0.1) - inp.bite * 0.3;
+    hx -= st.climb * 0.45; // смотрит вверх, куда лезет
     st.look = damp(st.look, hy, 7, dt);
     st.pitch = damp(st.pitch, hx, 10, dt);
     E.set(st.pitch + q * -0.05 + sn * 0.15, st.look, hz, "YXZ");
@@ -428,6 +435,10 @@ export function createRatRig(graphics: string, palette: RatPalette, key: string,
         footT.lerp(tmpC, st.air);
       }
       if (tuck > 0) footT.lerp(tmpC.set(m * 0.16, B.hips.position.y - 0.08, 0.17), tuck);
+      if (st.climb > 0.01) {
+        const c = Math.sin((inp.climbPhase ?? 0) * Math.PI * 2 + (m > 0 ? Math.PI : 0));
+        footT.lerp(tmpC.set(m * 0.23, 0.17 + c * 0.11, 0.15), st.climb);
+      }
       legPole.set(m * 0.25, 0, 1);
       const shinQ = ik("thigh" + s, "shin" + s, "foot" + s, footT, legPole, bindLegPole);
       qc.setFromAxisAngle(X, roll * mv + st.air * 0.5);
@@ -445,6 +456,11 @@ export function createRatRig(graphics: string, palette: RatPalette, key: string,
       if (st.talk > 0.01 && em === "idle") { emoteHand("explain", m, t, tmpC); handT.lerp(tmpC, st.talk * 0.7); }
       if (st.gnaw > 0.01) handT.lerp(tmpC.set(m * 0.07, -0.08, 0.36 + Math.sin(t * 24) * 0.02), st.gnaw);
       if (st.air > 0.01) handT.lerp(tmpC.set(m * 0.27, 0.0, 0.2), st.air * (1 - q));
+      if (st.climb > 0.01) {
+        // перехват: лапы по очереди тянутся вверх (диагонально с задними)
+        const c = Math.sin((inp.climbPhase ?? 0) * Math.PI * 2 + (m > 0 ? 0 : Math.PI));
+        handT.lerp(tmpC.set(m * 0.22, 0.22 + c * 0.15, 0.23), st.climb);
+      }
       handT.applyQuaternion(qa).add(tmpB);
       if (tuck > 0) handT.lerp(tmpC.set(m * 0.13, B.hips.position.y + 0.06, 0.3), tuck);
 

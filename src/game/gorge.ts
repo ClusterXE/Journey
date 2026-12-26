@@ -35,6 +35,7 @@ export const gateOpen = () => [0, 1, 2].every((i) => useGame.getState().flags[`c
 export function fail(toast: string) {
   const p = refs.player;
   const z = p.z < -106 ? -107 : -75;
+  p.climb = null;
   p.x = cx(z); p.z = z; p.y = baseY(z) + 0.3; p.vx = p.vy = p.vz = 0; p.doubled = false;
   playSplash();
   useGame.getState().damage(1);

@@ -360,7 +360,7 @@ export const TREES: TreeDef[] = (() => {
   const b = WORLD.bounds;
   let tries = 0;
   // рощи и поляны: плотность задаёт шум, вид — место
-  while (list.length < 340 && tries++ < 14000) {
+  while (list.length < 540 && tries++ < 40000) {
     let x = lerp(b.x0 - 4, b.x1 + 4, rand()), z = lerp(-86, b.z1 + 4, rand());
     if (rand() < 0.35) {
       if (rand() < 0.65) x = (rand() < 0.5 ? -1 : 1) * lerp(68, 84, rand());
@@ -371,6 +371,13 @@ export const TREES: TreeDef[] = (() => {
     const core = Math.abs(x) < 30 && z < 44 && z > -80; // у троп только молодняк и тонкие стволы
     if (Math.abs(x) < 9 && z < -70) continue;
     if (reserved(x, z, 0.5)) continue;
+    // дополнительная посадка не должна заслонять листки отца, ущелье и полки для лазанья
+    if (list.length >= 340) {
+      if ([[-21, 27], [-60, -16], [-55, 72]].some(([a, b]) => Math.hypot(x - a, z - b) < 3)) continue;
+      if (z < -58 && Math.abs(x - Math.sin((z + 64) * 0.07) * 5) < 8) continue;
+      if (Math.hypot(x + 30, z - 38) < 8) continue; // древо-прадед
+      if (MESAS.some((m) => Math.hypot(x - m.x, z - m.z) < 2.5)) continue;
+    }
     if (Math.abs(groundHeight(x + 1, z) - groundHeight(x - 1, z)) + Math.abs(groundHeight(x, z + 1) - groundHeight(x, z - 1)) > 1.3) continue; // не на обрыве
     const roll = rand();
     let kind: TreeKind = z < -34 ? (roll < 0.5 ? "spruce" : "pine") : roll < 0.3 ? "oak" : roll < 0.45 ? "maple" : roll < 0.6 ? "spruce" : roll < 0.7 ? "pine" : roll < 0.78 ? "snag" : "birch";

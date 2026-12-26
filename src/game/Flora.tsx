@@ -135,13 +135,13 @@ function GroundFlora({ graphics }: { graphics: string }) {
   const lists = useMemo(() => {
     const n = (v: number) => Math.round(v * q);
     return {
-      fern: clumps(11, n(130), 4, 3.5, [0.7, 1.5], { path: 2.6, minZ: -62 }),
-      clover: clumps(21, n(260), 9, 2.4, [0.6, 1.25], { path: 1.3 }),
-      broad: clumps(22, n(150), 4, 2.2, [0.55, 1.3], { path: 1.9, minZ: -70 }),
-      seedhead: clumps(23, n(150), 6, 2.8, [0.8, 1.6], { path: 2 }),
-      bush: clumps(24, n(110), 3, 3, [0.6, 1.7], { path: 4, minZ: -62 }).map((p) => ({ ...p, y: p.y + p.s * 0.45 })),
-      daisy: clumps(12, n(90), 8, 2.6, [0.55, 1.25]),
-      bell: clumps(13, n(70), 6, 2.2, [0.7, 1.35]),
+      fern: clumps(11, n(200), 4, 3.5, [0.7, 1.5], { path: 2.6, minZ: -62 }),
+      clover: clumps(21, n(380), 9, 2.4, [0.6, 1.25], { path: 1.3 }),
+      broad: clumps(22, n(240), 4, 2.2, [0.55, 1.3], { path: 1.9, minZ: -70 }),
+      seedhead: clumps(23, n(240), 6, 2.8, [0.8, 1.6], { path: 2 }),
+      bush: clumps(24, n(190), 3, 3, [0.6, 1.7], { path: 4, minZ: -62 }).map((p) => ({ ...p, y: p.y + p.s * 0.45 })),
+      daisy: clumps(12, n(130), 8, 2.6, [0.55, 1.25]),
+      bell: clumps(13, n(100), 6, 2.2, [0.7, 1.35]),
       twig: clumps(14, n(200), 3, 4, [0.5, 1.7], { path: 0.6, minZ: -84 }),
       red: clumps(15, n(46), 4, 1.4, [0.5, 1.9], { minZ: -62 }),
       orange: clumps(16, n(44), 5, 1.2, [0.4, 1.3]),

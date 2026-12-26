@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon, HeartIcon, animalIcon, type IconName } from "./icons";
-import { useGame, QUESTS, refs, objectiveFor } from "../game/store";
+import { useGame, QUESTS, refs, objectiveFor, toggleSneak, STAMINA_MAX } from "../game/store";
 import { Tale } from "./Tale";
 import { MapView } from "./MiniMap";
 import { RaceTimer } from "./SidePanel";
@@ -271,7 +271,7 @@ function TouchControls() {
     <div className="pointer-events-auto absolute right-3 bottom-28 z-20 flex flex-col gap-2 md:hidden [@media(pointer:fine)]:hidden">
       <div className="flex gap-2">
         <button className={btn} onTouchStart={() => press(" ", true)} onTouchEnd={() => press(" ", false)}><Icon name="jump" className="h-6 w-6" /></button>
-        <button className={btn} onTouchStart={() => { refs.player.sneaking = !refs.player.sneaking; }}><Icon name="sneak" className="h-6 w-6" /></button>
+        <button className={btn} onTouchStart={() => { toggleSneak(); }}><Icon name="sneak" className="h-6 w-6" /></button>
       </div>
       <div className="flex gap-2">
         <button className={btn} onTouchStart={() => press("shift", true)} onTouchEnd={() => press("shift", false)}><Icon name="sprint" className="h-6 w-6" /></button>
@@ -325,7 +325,7 @@ function ItemCard() {
 
 const PAGES: { title: string; icon: IconName; text: string[] }[] = [
   { title: "Семечки", icon: "seed", text: ["В лесу спрятаны семечки — главное, что Пип может взять с собой в дорогу.", "Они не светятся. Присматривайся к земле у тропы, в низинах и на вершинах террас, затем нажми E.", "Каждое четвёртое семечко восстанавливает сердце."] },
-  { title: "Уступы и прыжки", icon: "jump", text: ["Лес стал многоярусным: на уступы пешком не взобраться.", "Пробел — прыжок, ещё раз в воздухе — переворот и добавочная высота.", "Если прыгнул с возвышенности двойным прыжком, Пип приземлится перекатом."] },
+  { title: "Уступы и прыжки", icon: "jump", text: ["Лес стал многоярусным: на уступы пешком не взобраться.", "Пробел — прыжок, ещё раз в воздухе — переворот и добавочная высота.", "Иди прямо на валун или уступ — Пип полезет. W/S — вверх и вниз, A/D — вбок, Пробел — оттолкнуться. Лазанье тратит силы.", "Если прыгнул с возвышенности двойным прыжком, Пип приземлится перекатом."] },
   { title: "Тише воды", icon: "sneak", text: ["Лисы, сова и змеи ранят почти насмерть.", "C — красться. Трава, дупла и полые брёвна прячут тебя.", "M — топографическая карта: по горизонталям видно, где склон, а где обрыв."] },
 ];
 
@@ -358,10 +358,7 @@ function Tutorial() {
 
 export function HUD() {
   const stamina = useGame((s) => s.stamina);
-  const sneaking = useGame((s) => s.sneaking);
-  const sprinting = useGame((s) => s.sprinting);
   const winded = useGame((s) => s.winded);
-  const grounded = useGame((s) => s.grounded);
   const detection = useGame((s) => s.detection);
   const chased = useGame((s) => s.chased);
   const quest = useGame((s) => s.quest);
@@ -414,14 +411,6 @@ export function HUD() {
       {!inDlg && (
         <div className="absolute top-4 left-5 flex flex-col gap-2">
           <Hearts />
-          {full && (
-            <div className="flex gap-2 pl-0.5">
-              <Ability icon="sprint" active={sprinting} label="Shift — бег" />
-              <Ability icon="sneak" active={sneaking} label="C — крадучка" />
-              <Ability icon="jump" active={!grounded} label="Пробел — прыжок" />
-              <Ability icon="tooth" active={gnawing} label="F — грызть" />
-            </div>
-          )}
         </div>
       )}
       {full && compass && <div className="absolute top-3 left-1/2 -translate-x-1/2"><Compass /></div>}
@@ -436,9 +425,9 @@ export function HUD() {
 
       {/* силы и заметность */}
       {!inDlg && (
-        <div className="absolute bottom-7 left-7 w-40">
-          <div className={`h-[5px] bg-black/55 ring-1 ring-black/50 transition-opacity duration-700 ${stamina >= 99 ? "opacity-45" : ""}`}>
-            <div className={`h-full ${winded || stamina < 25 ? "animate-pulse bg-[#f08a4b]" : "bg-gradient-to-r from-[#1a6fd0] to-[#5fd0ff]"}`} style={{ width: `${stamina}%` }} />
+        <div className="absolute bottom-7 left-7 w-52">
+          <div className={`h-[5px] bg-black/55 ring-1 ring-black/50 transition-opacity duration-700 ${stamina >= STAMINA_MAX - 1 ? "opacity-45" : ""}`}>
+            <div className={`h-full ${winded || stamina < 25 ? "animate-pulse bg-[#f08a4b]" : "bg-gradient-to-r from-[#1a6fd0] to-[#5fd0ff]"}`} style={{ width: `${(stamina / STAMINA_MAX) * 100}%` }} />
           </div>
           <div className={`mt-2 flex items-center gap-2 transition-opacity ${chased ? "animate-pulse text-red-400 opacity-100" : detection > 5 ? "text-amber-200 opacity-100" : "opacity-0"}`}>
             <Icon name="eye" className="h-4 w-4" />
@@ -485,14 +474,6 @@ export function HUD() {
       <DialogueBox />
       <Tutorial />
       {!inDlg && <TouchControls />}
-    </div>
-  );
-}
-
-function Ability({ icon, active, label }: { icon: IconName; active: boolean; label: string }) {
-  return (
-    <div title={label} className={`flex h-7 w-7 items-center justify-center rounded-full border transition-all ${active ? "border-white bg-[#1a6fd0]/60 shadow-[0_0_10px_rgba(95,208,255,0.8)]" : "border-white/35 bg-black/45 opacity-70"}`}>
-      <Icon name={icon} className="h-4 w-4" />
     </div>
   );
 }

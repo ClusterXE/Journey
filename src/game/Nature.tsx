@@ -10,6 +10,7 @@ import { cx as gorgeX } from "./gorge";
 import { photo } from "./gfx/materials";
 import { rng } from "./noise";
 import { refs } from "./store";
+import { registerRock } from "./climb";
 
 export const MODEL_TREES: Record<TreeKind, number> = { oak: 12, maple: 10, birch: 11, sapling: 4.5, giant: 22, willow: 10, pine: 14, spruce: 12, snag: 8 };
 const NAMES = ["tree", "tree_far", "bush", "rocks_a", "rocks_b", "stump", "debris", "flower", "celandine", "grass_a", "grass_b", "grass_c", "moss"] as const;
@@ -174,29 +175,42 @@ export function Nature({ graphics }: { graphics: string }) {
         return at(x, z, (10 + r() * 12) / tree);
       }),
       walls: WALL.map(([x, z]) => at(x, z, (1.25 + r() * 0.3) / lib.rocks_a[0].r, 0.25)), // то, что не пускает, — камни
-      bushes: [...WALL.map(([x, z]) => at(x + r() - 0.5, z + r() - 0.5, (1.2 + r()) / lib.bush[0].h, 0.1)), ...spread(350, "bush", 1.3)],
+      bushes: [...WALL.map(([x, z]) => at(x + r() - 0.5, z + r() - 0.5, (1.2 + r()) / lib.bush[0].h, 0.1)), ...spread(620, "bush", 1.3)],
       gorge: Array.from({ length: Math.round(2200 * k) }, (_, i) => {
         const z = -63 - r() * 76, x = gorgeX(z) + (i % 2 ? 1 : -1) * (1.6 + r() * 3.6);
         return at(x, z, z < -77 && z > -91 ? 0 : (1.1 * (0.6 + r() * 0.5)) / Math.max(...lib.grass_a.map((v) => v.h)));
       }),
-      rocks: ROCKS.map((q) => at(q.x, q.z, (q.s * 1.15) / lib.rocks_a[0].r, 0.12)),
+      // поворот зависит только от номера: форма валуна (и лазанье по ней) не меняется с графикой
+      rocks: ROCKS.map((q, i) => ({ ...at(q.x, q.z, (q.s * 1.15) / lib.rocks_a[0].r, 0.12), ry: i * 2.399 })),
       pebbles: spread(220, "rocks_b", 0.45, false, 3),
       stumps: spread(80, "stump", 0.9),
       debris: spread(350, "debris", (0.8 * lib.debris[0].h) / (2 * lib.debris[0].r), true),
-      flower: spread(500, "flower", 0.6, false, 4),
-      celandine: spread(1400, "celandine", 0.45, false, 6),
-      grass_a: spread(26000, "grass_a", 2.0, true, 8).filter(turf),
-      grass_b: spread(9000, "grass_b", 1.4, true, 5).filter(turf),
-      grass_c: spread(5000, "grass_c", 0.22, true, 8),
+      flower: spread(800, "flower", 0.6, false, 4),
+      celandine: spread(2200, "celandine", 0.45, false, 6),
+      grass_a: spread(38000, "grass_a", 2.0, true, 8).filter(turf),
+      grass_b: spread(14000, "grass_b", 1.4, true, 5).filter(turf),
+      grass_c: spread(7500, "grass_c", 0.22, true, 8),
       moss: spread(3500, "moss", 0.25, false, 10),
     };
   }, [lib, k]);
+
+  useEffect(() => {
+    if (!lib || !places) return;
+    const o = new THREE.Object3D();
+    places.rocks.forEach((q, i) => {
+      o.position.set(q.x, q.y, q.z);
+      o.rotation.set(0, q.ry, 0);
+      o.scale.setScalar(q.s);
+      o.updateMatrix();
+      registerRock(i, lib.rocks_a[i % lib.rocks_a.length].parts.map((p) => p.geo), o.matrix);
+    });
+  }, [lib, places]);
 
   if (!lib || !places) return null;
   const sh = graphics === "high" || graphics === "ultra";
   return (
     <group>
-      <Field v={lib.tree} far={lib.tree_far} places={places.trees} near={26 * k + 6} max={graphics === "low" ? 90 : 170} shadows={sh} hit={0.04} sway={0.012} />
+      <Field v={lib.tree} far={lib.tree_far} places={places.trees} near={22 * k + 6} max={graphics === "low" ? 90 : 170} shadows={sh} hit={0.04} sway={0.012} />
       <Field v={lib.tree_far} places={places.ring} near={200} />
       <Field v={lib.rocks_a} places={places.rocks} near={140} shadows={sh} hit={1} sway={0.025} />
       <Field v={lib.rocks_a} places={places.walls} near={60} hit={1} sway={0.025} />

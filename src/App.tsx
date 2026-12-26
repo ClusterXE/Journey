@@ -16,6 +16,7 @@ import { groundHeight, WORLD } from "./game/world";
 import { SkyEnvironment } from "./game/gfx/env";
 import { DDGI } from "./game/gfx/DDGI";
 import { IconDefs } from "./ui/icons";
+import { Occlusion } from "./game/gfx/Occlusion";
 
 /**
  * Главное меню — неподвижный кадр: камера стоит сзади-слева от Пипа и смотрит на пик горы,
@@ -38,7 +39,7 @@ function MenuShot() {
     if (!p.underground) {
       // Пип стоит на земле и не двигается
       p.y = gy; p.vx = p.vy = p.vz = 0; p.speed = 0;
-      p.sprinting = false; p.runPose = false; p.grounded = true;
+      p.sprinting = false; p.runPose = false; p.grounded = true; p.climb = null;
     }
     const cam = st.camera as THREE.PerspectiveCamera;
     if (cam.fov !== 50) { cam.fov = 50; cam.updateProjectionMatrix(); }
@@ -62,9 +63,12 @@ function Scene() {
       <SkyEnvironment />
       <World graphics={graphics} />
       {graphics === "ultra" && <DDGI />}
-      <Player furLevel={graphics} />
-      <Predators />
-      <NPCs />
+      <group userData={{ noFade: true }}>
+        <Player furLevel={graphics} />
+        <Predators />
+        <NPCs />
+      </group>
+      <Occlusion />
       <MenuShot />
       <IntroDirector />
       <PostFX graphics={graphics} />
