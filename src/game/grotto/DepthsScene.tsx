@@ -7,6 +7,7 @@ import { CHAMBERS, caveFloor } from "../cave";
 import { SPOTS } from "./layout";
 import { earn } from "./logic";
 import { hunt } from "./hunt";
+import { anim, burst, playAnim } from "../anim/state";
 import { Actions, Variety } from "./Actions";
 import { TunnelLife } from "./TunnelLife";
 import { surfaceNets } from "../gfx/surfaceNets";
@@ -54,6 +55,10 @@ function buildBurrows() {
   return g;
 }
 
+let burrowCache: THREE.BufferGeometry | null = null;
+/** сетка лазов тяжёлая: строится один раз, под экраном загрузки при первом спуске */
+export const prepareBurrows = () => (burrowCache ??= buildBurrows());
+
 /** ползание и залезание: пока p.crawl, управление и камера здесь */
 function Crawler() {
   const light = useRef<THREE.PointLight>(null), geo = useRef<THREE.Mesh>(null);
@@ -82,8 +87,8 @@ function Crawler() {
     refs.caveHidden = p.crawl && climbIn.t < 0 && !HOLES.some((h) => Math.hypot(p.x - h.x, p.z - h.z) < 2.2);
     if (light.current) light.current.intensity = p.crawl ? 5 + Math.sin(performance.now() * 0.02) * 0.7 : 0;
     if (flame.current) flame.current.visible = p.crawl && climbIn.t < 0;
-    if (!p.crawl) { p.tilt = p.actT > 0 || p.swim ? p.tilt : 0; return; }
-    if (geo.current && !geo.current.userData.built) { geo.current.geometry = buildBurrows(); geo.current.userData.built = true; }
+    if (!p.crawl) return;
+    if (geo.current && !geo.current.userData.built) { geo.current.geometry = prepareBurrows(); geo.current.userData.built = true; }
     if (climbIn.t >= 0) {
       const h = climbIn.hole, f = holeFloor(h), t = (climbIn.t += dt), floor = caveFloor(f.x, f.z), ledge = CRAWL_Y;
       const ex = h.x - h.dx * 0.75, ez = h.z - h.dz * 0.75; // перед самым краем
@@ -223,10 +228,15 @@ function Halls() {
     }
     flies.current?.children.forEach((m, i) => {
       m.position.set(c.x + Math.sin(t * 0.5 + i * 2.1) * (2 + (i % 5)), caveFloor(c.x, c.z) + 0.7 + Math.sin(t * 1.7 + i) * 0.4, c.z + Math.cos(t * 0.4 + i * 1.3) * (2 + (i % 4)));
-      if (hunt.left > 0 && m.visible && Math.hypot(p.x - m.position.x, p.z - m.position.z) < 0.8 && Math.abs(p.y + 0.6 - m.position.y) < 1.2) {
-        m.visible = false;
-        useGame.getState().set({ toast: `Светлячки: ${++hunt.got}/10` });
-        if (hunt.got === 10) { hunt.left = 0; earn(10, "Все светлячки пойманы"); }
+      // подбежал близко — взмах сачком; светлячок пойман в середине взмаха
+      if (hunt.left > 0 && m.visible && anim.kind !== "swipe" && Math.hypot(p.x - m.position.x, p.z - m.position.z) < 0.95 && Math.abs(p.y + 0.6 - m.position.y) < 1.2) {
+        const at = m.position.clone();
+        playAnim("swipe", 0.55, { face: at, lock: false, at: 0.26, hit: () => {
+          m.visible = false;
+          burst(m.position.x, m.position.y, m.position.z, "#fff59a", 16, 1.3, 1.5);
+          useGame.getState().set({ toast: `Светлячки: ${++hunt.got}/10` });
+          if (hunt.got === 10) { hunt.left = 0; playAnim("cheer", 1.5); earn(10, "Все светлячки пойманы"); }
+        } });
       }
       if (hunt.left <= 0) m.visible = true;
     });

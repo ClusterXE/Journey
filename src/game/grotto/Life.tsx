@@ -469,24 +469,6 @@ function Cart() {
   );
 }
 
-/** ящик на спине Пипа во время доставки */
-function CarriedCrate() {
-  const ref = useRef<THREE.Mesh>(null);
-  const carry = useGame((s) => s.carry);
-  useFrame(() => {
-    const p = refs.player;
-    ref.current?.position.set(p.x - Math.sin(p.yaw) * 0.18, p.y + 1.45, p.z - Math.cos(p.yaw) * 0.18);
-    if (ref.current) ref.current.rotation.y = p.yaw;
-  });
-  if (!carry) return null;
-  return (
-    <mesh ref={ref} castShadow userData={{ noFade: true }}>
-      <boxGeometry args={[0.42, 0.34, 0.42]} />
-      <meshStandardMaterial color="#a27c4e" {...pom("planks", { scale: 2, depth: 0.015 })} />
-    </mesh>
-  );
-}
-
 export function GrottoLife({ graphics }: { graphics: string }) {
   return (
     <group>
@@ -494,7 +476,6 @@ export function GrottoLife({ graphics }: { graphics: string }) {
       <Paving />
       <Fire />
       <WorkSpots />
-      <CarriedCrate />
       <group userData={{ noFade: true }}>
         <Keeper id="g_frosya" look="mila" scale={0.92} gear={["shawl", "apron"]} color="#b0493a" seed={1} idle={["idle", "explain", "lookFar"]} />
         <Keeper id="g_kuzma" look="elder" scale={1} gear={["helmet", "apron"]} color="#3f4a58" seed={4} idle={["lookFar", "explain", "think"]} />

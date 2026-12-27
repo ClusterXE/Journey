@@ -13,6 +13,8 @@ import { caveFloor as burrowFloor, caveSdf, LAKE } from "./cave";
 import { collide, collideCave, cameraFreeFraction } from "./collision";
 import { playStep, playJump, playGnaw, playPickup, playQuest, playHurt } from "./audio";
 import { RatModel } from "./RatModel";
+import { pierFloor } from "./water";
+import { animLocked, burst, playAnim, resetAnim, tickAnim } from "./anim/state";
 import { beginStage, dialogueCamera, setFov, stage } from "./cine";
 
 const WIND_RECOVER = 30; // порог сил, после которого снова можно разгоняться (Shift отпущен)
@@ -76,6 +78,8 @@ export function Player({ furLevel }: { furLevel: string }) {
         const p = refs.player;
         if (p.climb) {
           if (!e.repeat) p.climbJump = true;
+        } else if (animLocked()) {
+          // руки заняты — не прыгаем
         } else if (p.grounded && useGame.getState().phase === "playing" && !useGame.getState().dialogue && !useGame.getState().travel) {
           p.vy = p.sneaking ? 5 : 6.8;
           p.grounded = false;
@@ -178,7 +182,9 @@ export function Player({ furLevel }: { furLevel: string }) {
     const st = useGame.getState();
     const p = refs.player;
     refs.time += dt;
+    tickAnim(dt);
     if (st.phase !== "playing") {
+      if (st.phase !== "intro") resetAnim();
       // в прологе позицию задаёт режиссёр
       if (group.current) {
         group.current.position.set(p.x, p.y, p.z);
@@ -222,16 +228,17 @@ export function Player({ furLevel }: { furLevel: string }) {
     // пока силы не вернутся до порога. Без гистерезиса скорость и стойка дёргались на границе.
     if (p.winded && stamina >= (sprintHeld ? WIND_RECOVER_HELD : WIND_RECOVER)) p.winded = false;
     // в воздухе бег не включить и не выключить: действует то, что было при отрыве
-    const canSprint = (p.grounded ? sprintIntent : p.airSprint) && !p.winded && stamina > 0;
+    const canSprint = (p.grounded ? sprintIntent : p.airSprint) && !p.winded && stamina > 0 && !st.carry && !p.swim;
     if (p.grounded) p.airSprint = canSprint;
 
     let targetSpeed = 0;
-    if (!inDialogue && (fwdIn !== 0 || sideIn !== 0)) {
+    if (!inDialogue && !animLocked() && (fwdIn !== 0 || sideIn !== 0)) {
       targetSpeed = p.sneaking ? 2.2 : canSprint ? 7.4 : 4.6;
       if (!p.underground && streamDistance(p.x, p.z) < 2.5) targetSpeed *= 0.7;
       if (!p.underground && Math.hypot(p.x - POND.x, p.z - POND.z) < POND.r) targetSpeed *= 0.6;
       if (p.underground && Math.hypot(p.x - LAKE.x, p.z - LAKE.z) < LAKE.r) targetSpeed *= 0.7;
       if (p.z < -55 && !p.underground) targetSpeed *= 0.85;
+      if (st.carry) targetSpeed *= 0.82; // с ящиком за спиной
     }
     const accel = p.grounded ? 14 : 5;
     const moveYaw = refs.cam.yaw;
@@ -276,7 +283,7 @@ export function Player({ furLevel }: { furLevel: string }) {
     let hidden = false;
     const wasGrounded = p.grounded;
     // зацепиться за уступ или валун, если игрок идёт прямо на него
-    if (!p.climb && !p.underground && !inDialogue && fwdIn > 0 && stamina > 8 && tryGrab(wishX, wishZ, dt)) {
+    if (!p.climb && !p.underground && !inDialogue && !st.carry && !animLocked() && fwdIn > 0 && stamina > 8 && tryGrab(wishX, wishZ, dt)) {
       p.runPose = false; p.airSprint = false; p.flipT = 0; p.rollT = 0;
     }
     if (p.climb) {
@@ -321,6 +328,8 @@ export function Player({ furLevel }: { furLevel: string }) {
       }
 
       let floorY = p.underground ? burrowFloor(nx, nz) : groundHeight(nx, nz);
+      // мостки на озере: по настилу можно ходить
+      if (p.underground && p.y >= pierFloor(nx, nz) - 0.3) floorY = Math.max(floorY, pierFloor(nx, nz));
       if (!p.underground) {
         const rock = rockTop(nx, nz);
         if (rock > floorY && p.y >= rock - 0.45) floorY = rock;
@@ -421,7 +430,7 @@ export function Player({ furLevel }: { furLevel: string }) {
 
     if (ePressed.current) {
       ePressed.current = false;
-      if (!inDialogue && cur) {
+      if (!inDialogue && cur && !animLocked() && !st.travel) {
         if (cur.kind === "grotto") {
           grottoInteract(cur.id);
         } else if (cur.kind === "npc") {
@@ -440,26 +449,36 @@ export function Player({ furLevel }: { furLevel: string }) {
         } else if (cur.kind === "loot") {
           const flags = { ...st.flags, [cur.id]: true };
           playPickup();
+          playAnim("pick", 0.75, { face: cur });
           st.set({ flags, toast: "Находка спрятана в суму" });
         } else if (cur.kind === "blight") {
+          p.yaw = Math.atan2(cur.x - p.x, cur.z - p.z);
+          p.biteT = 0.38;
           playGnaw(); biteBlight(Number(cur.id));
+          burst(cur.x, cur.y + 0.4, cur.z, "#7a5a8a", 12, 1.5);
         } else if (cur.kind === "heart") {
           playPickup();
+          playAnim("cheer", 1.6);
           st.set({ flags: { ...st.flags, heart: true } });
         } else if (cur.kind === "cairn") {
           const flags = { ...st.flags, [`cairn${cur.id}`]: true };
           const n = [0, 1, 2].filter((i) => flags[`cairn${i}`]).length;
           playPickup();
+          playAnim("reach", 0.9, { face: cur });
+          burst(cur.x, cur.y + 0.9, cur.z, "#ffd27a", 16, 1, 1);
           st.set({ flags, toast: n < 3 ? `Пирамидка горит: ${n}/3` : "Корни расступаются!" });
         } else if (cur.kind === "mole") {
           const flags = { ...st.flags, [`mole${cur.id}`]: true };
           const n = [0, 1, 2].filter((i) => flags[`mole${i}`]).length;
           playPickup();
+          playAnim("pick", 0.65, { face: cur });
+          burst(cur.x, cur.y + 0.1, cur.z, "#7a5a3a", 10, 1.2);
           st.set({ flags, toast: `Кротёнок пойман: ${n}/3` });
           if (n === 3) st.set({ hearts: 12, toast: "Все кротята дома! Здоровье восстановлено" });
         } else if (cur.kind === "seed") {
           refs.collectedSeeds.add(cur.id);
           st.addSeed(); playPickup();
+          playAnim("pick", 0.7, { face: cur });
           const n = st.seeds + 1;
           if (n % 4 === 0) st.heal(2);
           if (n === 1) st.set({ card: { title: "Первое семечко", icon: "seed" } });
@@ -474,7 +493,7 @@ export function Player({ furLevel }: { furLevel: string }) {
           st.startDialogue({ ...dlg, index: 0 });
         } else if (cur.kind === "berry") {
           refs.berryReady[cur.id] = refs.time + 45;
-          p.act = "eat"; p.actT = 1.5;
+          p.act = "eat"; p.actT = 2.2; p.vx = p.vz = 0;
           playPickup();
           st.set({ hearts: Math.min(12, st.hearts + 1), stamina: Math.min(STAMINA_MAX, st.stamina + 35), toast: "Сочная ежевика! +здоровье и силы" });
         } else if (cur.kind === "drink") {
@@ -483,7 +502,12 @@ export function Player({ furLevel }: { furLevel: string }) {
             st.set({ toast: "Ты уже пил — дай лужице наполниться" });
           } else {
             lastDrink.current = refs.time;
-            p.act = "drink"; p.actT = 2;
+            p.act = "drink"; p.actT = 2.8; p.vx = p.vz = 0;
+            p.yaw = Math.atan2(LAKE.x - p.x, LAKE.z - p.z);
+            // пьёт с берега, а не стоя по грудь в воде
+            p.x = LAKE.x - Math.sin(p.yaw) * (LAKE.r - 0.25);
+            p.z = LAKE.z - Math.cos(p.yaw) * (LAKE.r - 0.25);
+            p.y = burrowFloor(p.x, p.z);
             playPickup();
             st.set({
               stamina: STAMINA_MAX,
@@ -671,9 +695,15 @@ export function Player({ furLevel }: { furLevel: string }) {
       if (hidden) dist = Math.min(dist, 2.6);
       const cy = p.y + camHeight.current;
       camTarget.set(p.x, cy, p.z);
-      const cx = p.x - Math.sin(yaw) * Math.cos(pitch) * dist;
-      const cz = p.z - Math.cos(yaw) * Math.cos(pitch) * dist;
+      let cx = p.x - Math.sin(yaw) * Math.cos(pitch) * dist;
+      let cz = p.z - Math.cos(yaw) * Math.cos(pitch) * dist;
       let cyy = cy - Math.sin(pitch) * dist;
+      if (st.panel === "fishing") {
+        // сбоку и чуть сзади: видно удочку, леску и поплавок
+        const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
+        cx = p.x - fz * 3.1 - fx * 0.9; cz = p.z + fx * 3.1 - fz * 0.9; cyy = p.y + 1.8;
+        camTarget.set(p.x + fx * 1.0, p.y - 0.15, p.z + fz * 1.0); // герой выше окна рыбалки
+      }
       const camGround = p.underground ? burrowFloor(cx, cz) + 0.4 : groundHeight(cx, cz) + 0.4;
       cyy = Math.max(cyy, camGround);
       camPos.set(cx, cyy, cz);
@@ -739,11 +769,12 @@ export function Player({ furLevel }: { furLevel: string }) {
       refs.threatClosest = closest;
       let maxAlert = 0; let anyChase = false;
       for (const pr of refs.predators) { maxAlert = Math.max(maxAlert, pr.alert); if (pr.chasing) anyChase = true; }
-      const prm: string | null = !inDialogue && cur
+      const busy = inDialogue || !!st.panel || animLocked() || p.actT > 0;
+      const prm: string | null = !busy && cur
         ? cur.kind === "gnaw" ? `Жми [F] / клик — укус: ${cur.label} (можно держать)`
         : cur.kind === "seed" ? `Нажми [E] — ${cur.label}`
         : `Нажми [E] — ${cur.label}` : null;
-      const prmKey: string | null = !inDialogue && cur ? (cur.kind === "gnaw" ? "F" : "E") : null;
+      const prmKey: string | null = !busy && cur ? (cur.kind === "gnaw" ? "F" : "E") : null;
       st.set({
         compassYaw: refs.cam.yaw,
         playerX: p.x, playerZ: p.z, playerY: p.y,

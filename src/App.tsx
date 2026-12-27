@@ -20,6 +20,8 @@ import { SkyEnvironment } from "./game/gfx/env";
 import { DDGI } from "./game/gfx/DDGI";
 import { IconDefs } from "./ui/icons";
 import { Occlusion } from "./game/gfx/Occlusion";
+import { detectGraphics } from "./game/autoGraphics";
+import { TravelLoader } from "./game/TravelLoader";
 
 /**
  * Главное меню — неподвижный кадр: камера стоит сзади-слева от Пипа и смотрит на пик горы,
@@ -75,6 +77,7 @@ function Scene() {
       <MenuShot />
       <IntroDirector />
       <PostFX graphics={graphics} />
+      <TravelLoader />
     </>
   );
 }
@@ -87,12 +90,18 @@ function Overlays() {
 export default function App() {
   const phase = useGame((s) => s.phase);
   const graphics = useGame((s) => s.graphics);
-  const paused = useGame((s) => s.menu !== null || s.mini || s.tutorial !== null || s.panel !== null);
+  const paused = useGame((s) => s.menu !== null || s.mini || s.tutorial !== null || (s.panel !== null && s.panel !== "fishing"));
   const max = graphics === "low" ? 0.75 : graphics === "medium" ? 1 : graphics === "high" ? 1.35 : 1.5;
   // интро студии: сцена монтируется под ним, меню появляется после
   const [boot, setBoot] = useState(false);
   const [intro, setIntro] = useState(true);
   const dpr = Math.min(max, window.devicePixelRatio || 1);
+  // качество подбирается под заставкой и сразу идёт в сборку мира
+  const start = () => {
+    const level = detectGraphics();
+    useGame.getState().set({ graphics: level, autoGraphics: level });
+    setBoot(true);
+  };
 
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-[#0c1626] font-sans select-none">
@@ -124,7 +133,7 @@ export default function App() {
       {phase === "playing" && <Overlays />}
       {phase === "playing" && <GrottoUI />}
       <TravelScreen />
-      {intro && <Splash onBoot={() => setBoot(true)} onDone={() => setIntro(false)} />}
+      {intro && <Splash onBoot={start} onDone={() => setIntro(false)} />}
     </div>
   );
 }

@@ -29,6 +29,7 @@ export interface DialogueState {
 interface GameState {
   phase: Phase;
   graphics: Graphics;
+  autoGraphics: Graphics; // что подобрано под эту систему
   hearts: number; // halves 0..12
   stamina: number;
   detection: number;
@@ -102,6 +103,7 @@ interface GameState {
 export const useGame = create<GameState>((set, get) => ({
   phase: "menu",
   graphics: "high",
+  autoGraphics: "high",
   hearts: 12,
   stamina: STAMINA_MAX,
   detection: 0,

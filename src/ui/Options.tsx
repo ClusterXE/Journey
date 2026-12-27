@@ -47,7 +47,7 @@ export function OptionsScreen({ onBack }: { onBack: () => void }) {
   const count = section ? rows.length : SECTIONS.length;
   const back = () => { if (section) { setCur(SECTIONS.findIndex((x) => x.id === section)); setSection(null); } else onBack(); };
   const open = (i: number) => { setSection(SECTIONS[i].id); setCur(0); };
-  const restore = () => s.set({ graphics: "high", muted: false, invertY: false, sens: 1, mapNorth: true, hudMin: false, miniMap: true, compass: true, hints: true });
+  const restore = () => s.set({ graphics: s.autoGraphics, muted: false, invertY: false, sens: 1, mapNorth: true, hudMin: false, miniMap: true, compass: true, hints: true });
 
   useMenuKeys((code) => {
     if (code === "Escape" || code === "Backspace") back();

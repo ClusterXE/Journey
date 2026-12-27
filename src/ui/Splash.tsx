@@ -17,16 +17,16 @@ export function Splash({ onBoot, onDone }: { onBoot: () => void; onDone: () => v
       if (closing) return;
       closing = true;
       setOut(true);
-      timers.push(window.setTimeout(() => done.current(), 700));
+      timers.push(window.setTimeout(() => done.current(), 350));
     };
     // тяжёлая генерация мира блокирует поток — запускаем её, когда логотип уже неподвижен;
     // таймер закрытия заводим после неё, чтобы интро не «проглотилось» загрузкой
     timers.push(window.setTimeout(() => {
       boot.current();
       requestAnimationFrame(() => requestAnimationFrame(() => {
-        timers.push(window.setTimeout(close, skipped.current ? 0 : 1600));
+        timers.push(window.setTimeout(close, skipped.current ? 0 : 350));
       }));
-    }, 1500));
+    }, 650));
     const skip = (e: Event) => {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -42,7 +42,7 @@ export function Splash({ onBoot, onDone }: { onBoot: () => void; onDone: () => v
   }, []);
 
   return (
-    <div className={`fixed inset-0 z-[100] flex items-center justify-center bg-[#05060a] transition-opacity duration-700 ${out ? "opacity-0" : "opacity-100"}`}>
+    <div className={`fixed inset-0 z-[100] flex items-center justify-center bg-[#05060a] transition-opacity duration-300 ${out ? "opacity-0" : "opacity-100"}`}>
       <div className="studio-logo" aria-label="sphere studio">
         <span className="studio-dot" />
         <span className="studio-name">sphere studio</span>

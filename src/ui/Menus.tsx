@@ -1,6 +1,7 @@
 // Главное меню, выбор сложности, загрузочный экран, поражение и победа — по образцу Kena.
 import { useEffect, useState } from "react";
 import { OptionsScreen } from "./Options";
+import { LoadingScreen } from "./LoadingScreen";
 import { Fog, Ink, Divider, KeyHints, useMenuKeys } from "./kena";
 import { useGame, refs, STAMINA_MAX } from "../game/store";
 import { WORLD, groundHeight } from "../game/world";
@@ -35,6 +36,7 @@ export function resetRun(full: boolean) {
   stage.key = null;
   refs.player.biteT = 0; refs.player.biteCd = 0; refs.player.biteQueued = false;
   refs.player.gnawing = false;
+  refs.player.actT = 0; refs.player.tilt = 0; refs.player.sink = 0; refs.player.swim = false;
   refs.player.iframes = 2.5;
   refs.cam.yaw = Math.PI;
   refs.cam.pitch = -0.32;
@@ -98,13 +100,7 @@ function Loading({ onDone }: { onDone: () => void }) {
     return () => clearTimeout(id);
   }, []);
   useMenuKeys((code) => { if (code === "Space" || code === "Enter") onDone(); });
-  return (
-    <div className="absolute inset-0 z-50 flex items-center justify-center bg-black" onClick={onDone}>
-      <div className="kn-bokeh pointer-events-none absolute inset-x-0 top-[14%] bottom-[14%]" />
-      <p className="kn-title relative -mt-[8vh] max-w-3xl px-8 text-center text-2xl leading-relaxed text-[#eceae4] md:text-[28px]">{text}</p>
-      <span className="kn-crescent absolute right-[5%] bottom-[11%]" />
-    </div>
-  );
+  return <LoadingScreen text={text} onClick={onDone} />;
 }
 
 export function MainMenu() {

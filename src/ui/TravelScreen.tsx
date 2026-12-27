@@ -1,52 +1,53 @@
-// Экран загрузки между поверхностью и гротами: пока темно, переносим героя и компилируем шейдеры.
+// Экран перехода между поверхностью и гротами: тот же вид, что и перед прологом.
+// Пока темно, переносим героя и подгружаем локацию (геометрия, шейдеры, текстуры).
 import { useEffect, useState } from "react";
 import { useGame } from "../game/store";
-import { performTravel } from "../game/travel";
-import { BURROW_PORTALS } from "../game/world";
+import { performTravel, travelLoad } from "../game/travel";
+import { LoadingScreen } from "./LoadingScreen";
 
-const TIPS = {
+const TEXTS = {
   down: [
-    "На Подземном торге можно потратить медяки. Заработать — у прораба Кузьмы.",
-    "Возле Тёплого очага силы возвращаются быстрее, чем где-либо в лесу.",
-    "Дед Налим говорит: подсекай, когда поплавок в светлой воде.",
-    "Грибы на грядках Сони вырастают снова. Всё нарастает, если дать время.",
+    "Под корнями тихо. Здесь живут те, кто когда-то тоже шёл к Тёплому Городу и решил немного передохнуть.",
+    "Возле Тёплого очага силы возвращаются быстрее, чем где-либо в лесу. Иногда остановиться — тоже часть пути.",
+    "Дед Налим говорит: подсекай, когда поплавок в светлой воде. А если не клюёт — просто посиди у воды.",
   ],
   up: [
     "Наверху тебя могут заметить. Высокая трава — твой друг.",
     "Горы никуда не денутся. Можно идти по одному огоньку.",
-    "Пригнись (C), если слышишь шорох в кустах.",
+    "Лес не спрашивает, зачем тебе в город. Он только просит смотреть под лапы и слушать, что шуршит в кустах.",
   ],
 };
 
-const FADE = 450, HOLD = 2100;
+const FADE = 450;
+/** не мелькать: минимум столько экран держится после переноса; максимум — страховка на слабой машине */
+const MIN_HOLD = 2200, MAX_HOLD = 12000;
 
 export function TravelScreen() {
   const travel = useGame((s) => s.travel);
   if (!travel) return null;
-  return <Screen key={`${travel.dir}-${travel.id}`} dir={travel.dir} id={travel.id} />;
+  return <Screen key={`${travel.dir}-${travel.id}`} dir={travel.dir} />;
 }
 
-function Screen({ dir, id }: { dir: "down" | "up"; id: string }) {
+function Screen({ dir }: { dir: "down" | "up" }) {
   const [leaving, setLeaving] = useState(false);
-  const [moving, setMoving] = useState(false);
-  const [tip] = useState(() => TIPS[dir][Math.floor(Math.random() * TIPS[dir].length)]);
-  const portal = BURROW_PORTALS.find((p) => p.id === id);
+  const [text] = useState(() => TEXTS[dir][Math.floor(Math.random() * TEXTS[dir].length)]);
 
   useEffect(() => {
+    travelLoad.moved = false;
+    travelLoad.done = false;
     let raf = 0;
     const timers: number[] = [];
     const t0 = performance.now();
-    let moved = 0, frames = 0;
+    let movedAt = 0, frames = 0;
     // всё привязано к реально отрисованным кадрам: на слабой машине перенос не случится раньше, чем экран почернеет
     const tick = () => {
       const now = performance.now();
       frames++;
-      if (!moved && frames > 2 && now - t0 > FADE + 80) {
+      if (!movedAt && frames > 2 && now - t0 > FADE + 80) {
         performTravel();
-        setMoving(true);
-        moved = now;
-        frames = 0;
-      } else if (moved && frames > 4 && now - moved > HOLD) {
+        travelLoad.moved = true;
+        movedAt = now;
+      } else if (movedAt && ((travelLoad.done && now - movedAt > MIN_HOLD) || now - movedAt > MAX_HOLD)) {
         setLeaving(true);
         timers.push(window.setTimeout(() => useGame.getState().set({ travel: null }), FADE));
         return;
@@ -58,18 +59,10 @@ function Screen({ dir, id }: { dir: "down" | "up"; id: string }) {
   }, []);
 
   return (
-    <div
-      className="travel-screen absolute inset-0 z-50 flex flex-col items-center justify-center bg-[#07060a] text-[#eceae4] transition-opacity"
+    <LoadingScreen
+      text={text}
+      className="travel-screen transition-opacity"
       style={{ opacity: leaving ? 0 : 1, transitionDuration: `${FADE}ms`, animationDuration: `${FADE}ms` }}
-      role="status"
-    >
-      <div className="travel-rings" data-dir={dir}><span /><span /><span /></div>
-      <h2 className="kn-title mt-10 text-center text-4xl">{dir === "down" ? "Спуск в гроты" : "Подъём на поверхность"}</h2>
-      <div className="mt-1 text-sm text-white/50">{portal?.name}</div>
-      <div className="mt-6 h-[3px] w-64 overflow-hidden rounded bg-white/10">
-        <div className="h-full bg-[#ffc977]" style={{ width: moving ? "100%" : "18%", transition: `width ${moving ? HOLD : FADE}ms ease-out` }} />
-      </div>
-      <p className="kn-title mt-8 max-w-xl px-8 text-center text-lg leading-relaxed text-white/75">{tip}</p>
-    </div>
+    />
   );
 }

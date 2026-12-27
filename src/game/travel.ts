@@ -3,6 +3,9 @@ import { BURROW_PORTALS, groundHeight } from "./world";
 import { caveFloor } from "./cave";
 import { refs, useGame } from "./store";
 
+/** состояние подгрузки локации под экраном перехода: экран пишет moved, загрузчик в сцене — done */
+export const travelLoad = { moved: false, done: false };
+
 export function performTravel() {
   const st = useGame.getState();
   const t = st.travel;

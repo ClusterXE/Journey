@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useGame } from "../game/store";
 import { SHOP_ITEMS, buy, earn } from "../game/grotto/logic";
 import { playGnaw, playPickup } from "../game/audio";
+import { setFishPhase } from "../game/anim/state";
 
 const Coin = () => <span className="inline-block h-4 w-4 rounded-full border-2 border-[#8a5a1c] bg-[#e7a94a] align-[-2px]" />;
 
@@ -91,8 +92,13 @@ function Fishing() {
   const WIDTH = 0.18;
 
   useEffect(() => {
+    setFishPhase("idle");
+    return () => setFishPhase("idle");
+  }, []);
+
+  useEffect(() => {
     if (state === "wait") {
-      const id = window.setTimeout(() => { setState("bite"); setMsg("Клюёт! Подсекай в светлой воде"); playGnaw(); }, 900 + Math.random() * 2200);
+      const id = window.setTimeout(() => { setState("bite"); setFishPhase("bite"); setMsg("Клюёт! Подсекай в светлой воде"); playGnaw(); }, 900 + Math.random() * 2200);
       return () => clearTimeout(id);
     }
     if (state === "bite") {
@@ -102,7 +108,7 @@ function Fishing() {
         const s = (t - t0) / 1000;
         pos.current = 0.5 - 0.5 * Math.cos(s * 3.4);
         if (marker.current) marker.current.style.left = `${pos.current * 100}%`;
-        if (s > 6) { setState("idle"); setMsg("Сорвалась… Попробуй ещё."); return; }
+        if (s > 6) { setState("idle"); setFishPhase("fail"); setMsg("Сорвалась… Попробуй ещё."); return; }
         raf = requestAnimationFrame(tick);
       };
       raf = requestAnimationFrame(tick);
@@ -114,21 +120,24 @@ function Fishing() {
     if (state === "idle") {
       setZone(0.2 + Math.random() * 0.6);
       setState("wait");
+      setFishPhase("cast");
       setMsg("Поплавок качается. Ждём…");
     } else if (state === "wait") {
       setState("idle");
+      setFishPhase("fail");
       setMsg("Рано дёрнул — спугнул.");
     } else {
       const off = Math.abs(pos.current - zone);
       setState("idle");
       if (off <= WIDTH / 2) {
+        setFishPhase("pull", "win");
         const big = off < WIDTH / 6;
         if (fishing.borrowed) { useGame.getState().set({ toast: "Налим забрал улов себе" }); setMsg("Есть! Налим уже тянет лапу за рыбой."); }
         else {
         earn(big ? 6 : 4, big ? "Крупный пещерный пескарь" : "Пескарик");
         setMsg(big ? "Вот это рыбина! Фрося даст за неё 6 медяков." : "Есть! 4 медяка.");
         }
-      } else setMsg("Мимо. Рыба ушла.");
+      } else { setFishPhase("pull", "fail"); setMsg("Мимо. Рыба ушла."); }
     }
   };
   usePanelKeys((code) => {
@@ -136,15 +145,22 @@ function Fishing() {
     if (code === "Space" || code === "KeyE" || code === "Enter") act();
   });
 
+  // компактная полоса внизу: сама рыбалка видна в сцене
   return (
-    <Frame title="Рыбалка" hint="E / пробел — забросить и подсечь">
-      <p className="min-h-6 text-center text-sm" aria-live="polite">{msg}</p>
-      <div className="relative my-5 h-8 overflow-hidden rounded-full bg-[#163443]">
-        {state !== "idle" && <div className="absolute inset-y-0 bg-[#7fd4ff]/45" style={{ left: `${(zone - WIDTH / 2) * 100}%`, width: `${WIDTH * 100}%` }} />}
-        <div ref={marker} className={`absolute inset-y-1 w-2 -translate-x-1/2 rounded bg-[#ff6a4a] ${state === "bite" ? "" : "opacity-40"}`} style={{ left: "0%" }} />
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-40 flex justify-center p-3 text-[#f1efe8]">
+      <div className="pointer-events-auto w-[min(26rem,100%)] rounded-2xl border border-[#c99a55]/40 bg-[#17120d]/90 px-4 py-2 shadow-2xl">
+        <p className="min-h-5 text-center text-sm" aria-live="polite">{msg}</p>
+        <div className="relative my-2 h-5 overflow-hidden rounded-full bg-[#163443]">
+          {state !== "idle" && <div className="absolute inset-y-0 bg-[#7fd4ff]/45" style={{ left: `${(zone - WIDTH / 2) * 100}%`, width: `${WIDTH * 100}%` }} />}
+          <div ref={marker} className={`absolute inset-y-0.5 w-2 -translate-x-1/2 rounded bg-[#ff6a4a] ${state === "bite" ? "" : "opacity-40"}`} style={{ left: "0%" }} />
+        </div>
+        <div className="flex items-center justify-between">
+          <span className="text-xs text-white/50">E / пробел</span>
+          <button onClick={act} className="kn-item text-xl">{state === "idle" ? "Забросить" : "Подсечь"}</button>
+          <button onClick={close} className="kn-item text-base">Esc</button>
+        </div>
       </div>
-      <button onClick={act} className="kn-item mx-auto mb-2 block text-2xl">{state === "idle" ? "Забросить" : "Подсечь"}</button>
-    </Frame>
+    </div>
   );
 }
 

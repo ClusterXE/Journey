@@ -1,6 +1,8 @@
 // Крысиный/мышиный риг: скелет, скиннинг, IK лап, процедурные анимации, физика хвоста.
 import * as THREE from "three";
 import { addFur, addSkinned, attach, buildSkeleton, buildSkinGeometry, furLayers, type BoneDef, type Paint, type Prim, type Rig, type V3 } from "./sdf";
+import { actionPose, neutralPose, WEIGHTS, type Pose } from "../anim/poses";
+import type { ActKind } from "../anim/state";
 
 export type Emote =
   | "idle" | "explain" | "wave" | "point" | "excited" | "think" | "fear" | "sad"
@@ -34,6 +36,10 @@ export interface RatInput {
   tuck?: number; // 0..1 группировка в сальто и перекате
   climb?: number; // 1 — висит на стене
   climbPhase?: number; // цикл перехватов лапами
+  act?: ActKind | null; // действие: плавание, рыбалка, добыча…
+  actT?: number; // секунды с начала действия
+  actK?: number; // 0..1 прогресс разового действия
+  tilt?: number; // наклон всей модели (нужен, чтобы держать голову над водой)
 }
 
 export const defaultInput = (): RatInput => ({
@@ -111,6 +117,9 @@ export interface RatRig {
   dispose: () => void;
   handR: THREE.Bone;
   headBone: THREE.Bone;
+  /** положение кости в пространстве модели — для предметов в лапах */
+  anchor: (bone: string, pos: THREE.Vector3, quat: THREE.Quaternion) => void;
+  pose: Pose;
 }
 
 const V = () => new THREE.Vector3();
@@ -210,6 +219,26 @@ export function createRatRig(graphics: string, palette: RatPalette, key: string,
   };
 
   const tmpA = V(), tmpB = V(), tmpC = V(), tmpD = V(), tmpE = V();
+  const pose = neutralPose();
+
+  /** плавно ведём позу к цели, чтобы действия не «щёлкали» при смене */
+  function blendPose(dt: number, inp: RatInput) {
+    if (!inp.act) {
+      const k = 1 - Math.exp(-10 * dt);
+      for (const w of WEIGHTS) pose[w] -= pose[w] * k;
+      pose.jaw -= pose.jaw * k; pose.eyes += (1 - pose.eyes) * k;
+      pose.head -= pose.head * k; pose.headYaw -= pose.headYaw * k; pose.twist -= pose.twist * k;
+      return;
+    }
+    const target = actionPose(inp.act, inp.actT ?? 0, inp.actK ?? 0, inp.speed, inp.tilt ?? 0);
+    const idle = pose.body + pose.lw + pose.rw + pose.legs + pose.lean < 0.02;
+    const k = 1 - Math.exp(-(inp.act === "mine" || inp.act === "swipe" || inp.act === "cut" ? 26 : 13) * dt);
+    for (const key of Object.keys(pose) as (keyof Pose)[]) {
+      // из покоя начинаем сразу с нужной геометрии и набираем только вес
+      if (idle && !(WEIGHTS as readonly string[]).includes(key)) pose[key] = target[key];
+      else pose[key] += (target[key] - pose[key]) * k;
+    }
+  }
   const qa = Q(), qb = Q(), qc = Q();
   const mA = new THREE.Matrix4(), mB = new THREE.Matrix4();
 
@@ -310,6 +339,7 @@ export function createRatRig(graphics: string, palette: RatPalette, key: string,
       if (st.emoteW < 0.25) { st.emote = inp.emote; st.emoteT = 0; }
     } else st.emoteW = damp(st.emoteW, 1, 6, dt);
     st.emoteT += dt;
+    blendPose(dt, inp);
 
     const stride = THREE.MathUtils.lerp(1.15, 2.3, st.quad) * (1 - st.sneak * 0.3);
     st.phase = (st.phase + (inp.speed / stride) * dt) % 1;
@@ -353,6 +383,17 @@ export function createRatRig(graphics: string, palette: RatPalette, key: string,
       B.chest.quaternion.slerp(qa.setFromAxisAngle(X, 0.5), tuck);
     }
 
+    if (pose.lean > 0.001) B.spine.quaternion.multiply(qa.setFromAxisAngle(X, pose.lean));
+    if (pose.body > 0.001) {
+      const w = pose.body;
+      B.hips.position.y = THREE.MathUtils.lerp(B.hips.position.y, pose.hipY, w);
+      B.hips.position.z = THREE.MathUtils.lerp(B.hips.position.z, pose.hipZ, w);
+      B.hips.quaternion.slerp(qa.setFromAxisAngle(X, pose.hips), w);
+      B.spine.quaternion.slerp(qa.setFromAxisAngle(X, pose.spine), w);
+      E.set(pose.chest, pose.twist, 0);
+      B.chest.quaternion.slerp(qa.setFromEuler(E), w);
+    }
+
     // ── голова: стабилизируем взгляд ──
     modelTransform(B.chest, tmpB, qa);
     let hx = 0, hy = inp.lookYaw, hz = 0;
@@ -372,7 +413,10 @@ export function createRatRig(graphics: string, palette: RatPalette, key: string,
     if (!moving && em === "idle") { hy += Math.sin(t * 0.55) * 0.3; hx += Math.sin(t * 0.9) * 0.05; }
     hx += st.gnaw * (0.3 + Math.sin(t * 26) * 0.1) - inp.bite * 0.3;
     hx -= st.climb * 0.45; // смотрит вверх, куда лезет
-    st.look = damp(st.look, hy, 7, dt);
+    const posed = Math.max(pose.body, pose.rw);
+    hx = THREE.MathUtils.lerp(hx, pose.head, posed);
+    hy = THREE.MathUtils.lerp(hy, pose.headYaw, posed);
+    st.look = damp(st.look, hy, posed > 0.5 ? 18 : 7, dt);
     st.pitch = damp(st.pitch, hx, 10, dt);
     E.set(st.pitch + q * -0.05 + sn * 0.15, st.look, hz, "YXZ");
     qb.setFromEuler(E);
@@ -391,7 +435,7 @@ export function createRatRig(graphics: string, palette: RatPalette, key: string,
     if (inp.talking) jaw = 0.08 + Math.abs(Math.sin(t * 11) * Math.sin(t * 7.3)) * 0.42;
     if (em === "laugh") jaw = Math.max(jaw, 0.3 * ew);
     if (st.gnaw > 0.1) jaw = 0.12 + Math.abs(Math.sin(t * 24)) * 0.4 * st.gnaw + inp.bite * 0.3;
-    B.jaw.quaternion.setFromAxisAngle(X, jaw);
+    B.jaw.quaternion.setFromAxisAngle(X, Math.max(jaw, pose.jaw));
 
     st.ear -= dt;
     if (st.ear <= 0) { st.ear = 1.5 + Math.random() * 4; st.earT = 0.3; }
@@ -408,6 +452,7 @@ export function createRatRig(graphics: string, palette: RatPalette, key: string,
     if (em === "laugh") open = 0.2;
     if (em === "sad" || em === "think") open = Math.min(open, 0.7);
     if (em === "fear" || em === "excited") open = Math.max(open, 1) * 1.15;
+    open = THREE.MathUtils.lerp(open, st.blink < 0 ? Math.min(0.12, pose.eyes) : pose.eyes, posed);
     eyes.forEach((e) => e.scale.set(1, open, 1));
     lids.forEach((l) => { l.visible = true; l.position.y = 1.06 - rig.bind.head.y - (1 - Math.min(1, open)) * 0.035; });
 
@@ -439,6 +484,8 @@ export function createRatRig(graphics: string, palette: RatPalette, key: string,
         const c = Math.sin((inp.climbPhase ?? 0) * Math.PI * 2 + (m > 0 ? Math.PI : 0));
         footT.lerp(tmpC.set(m * 0.23, 0.17 + c * 0.11, 0.15), st.climb);
       }
+      if (pose.legs > 0.001)
+        footT.lerp(m > 0 ? tmpC.set(pose.flx, pose.fly, pose.flz) : tmpC.set(pose.frx, pose.fry, pose.frz), pose.legs);
       legPole.set(m * 0.25, 0, 1);
       const shinQ = ik("thigh" + s, "shin" + s, "foot" + s, footT, legPole, bindLegPole);
       qc.setFromAxisAngle(X, roll * mv + st.air * 0.5);
@@ -474,6 +521,12 @@ export function createRatRig(graphics: string, palette: RatPalette, key: string,
       if (st.air > 0.01) tmpC.lerp(tmpD.set(m * 0.17, 0.22, 0.55), st.air);
       handT.lerp(tmpC, q);
 
+      const aw = m > 0 ? pose.lw : pose.rw;
+      if (aw > 0.001) {
+        if (m > 0) tmpC.set(pose.lx, pose.ly, pose.lz); else tmpC.set(pose.rx, pose.ry, pose.rz);
+        handT.lerp(tmpC.add(tmpB), aw);
+      }
+
       armPole.set(m * 0.9, -0.2, -0.8).lerp(tmpD.set(m * 0.35, 0, -1), q);
       const foreQ = ik("arm" + s, "fore" + s, "hand" + s, handT, armPole, bindArmPole);
       // на земле ладонь плоская
@@ -491,6 +544,8 @@ export function createRatRig(graphics: string, palette: RatPalette, key: string,
     update,
     handR: rig.bones.handR,
     headBone: rig.bones.head,
+    anchor: (bone: string, pos: THREE.Vector3, quat: THREE.Quaternion) => modelTransform(rig.bones[bone], pos, quat),
+    pose,
     dispose: () => rig.skeleton.dispose(),
   };
 }

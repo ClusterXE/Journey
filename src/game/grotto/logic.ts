@@ -5,6 +5,8 @@ import { CHAMBERS } from "../cave";
 import { NPC_SPOTS } from "../world";
 import { refs, useGame, STAMINA_MAX, type DialogueLine, type DialogueState } from "../store";
 import { playGnaw, playPickup, playQuest } from "../audio";
+import { animLocked, burst, playAnim } from "../anim/state";
+import { caveFloor } from "../cave";
 import { BEDS, CAMPFIRE, CRATES, FISHING_SPOT, SHOP, SPOTS, VEINS, type GrottoNpcId } from "./layout";
 
 export const ORE_HITS = 4;
@@ -190,10 +192,18 @@ export function grottoSpots(): GrottoSpot[] {
   return out;
 }
 
+/** середина первой тёплой купальни (совпадает с around("pools") в DepthsScene) */
+function bathSpot() {
+  const c = CHAMBERS.find((q) => q.id === "pools")!;
+  const r = c.r * 0.45 * 0.5;
+  return { x: c.x + r, z: c.z };
+}
+
 export function grottoInteract(id: string) {
   const st = useGame.getState();
+  if (animLocked() || refs.player.actT > 0) return;
   if (id.startsWith("hole_")) return useHole(id.slice(5), false);
-  if (id === "bath") { Object.assign(refs.player, { x: CHAMBERS.find((c) => c.id === "pools")!.x, z: CHAMBERS.find((c) => c.id === "pools")!.z, act: "bathe", actT: 5 }); st.set({ hearts: 12, stamina: STAMINA_MAX, toast: "Тёплая вода смыла усталость" }); playQuest(); return; }
+  if (id === "bath") { const b = bathSpot(); Object.assign(refs.player, { x: b.x, z: b.z, y: caveFloor(b.x, b.z), vx: 0, vz: 0, speed: 0, act: "bathe", actT: 8 }); st.set({ hearts: 12, stamina: STAMINA_MAX, toast: "Тёплая вода смыла усталость" }); playQuest(); return; }
   if (id === "hunt") { hunt.left = 45; hunt.got = 0; st.set({ toast: "45 секунд! Лови светлячков" }); return; }
   if (id === "echo") { st.set({ flags: { ...st.flags, g_echo: true }, mini: true }); return; }
   if (id === "shop") {
@@ -221,21 +231,36 @@ export function grottoInteract(id: string) {
     if (refs.time < grotto.restAt) st.set({ toast: "Ты уже отдохнул. Дай огню разгореться" });
     else {
       grotto.restAt = refs.time + REST_COOLDOWN;
-      refs.player.act = "rest"; refs.player.actT = 4.5;
+      const p = refs.player;
+      const d = Math.hypot(p.x - CAMPFIRE.x, p.z - CAMPFIRE.z) || 1;
+      p.x = CAMPFIRE.x + ((p.x - CAMPFIRE.x) / d) * 1.35;
+      p.z = CAMPFIRE.z + ((p.z - CAMPFIRE.z) / d) * 1.35;
+      p.yaw = Math.atan2(CAMPFIRE.x - p.x, CAMPFIRE.z - p.z);
+      p.vx = p.vz = p.speed = 0;
+      p.act = "rest"; p.actT = 5;
       st.set({ hearts: 12, stamina: STAMINA_MAX, toast: "Тепло, треск веток… Здоровье и силы восстановлены" });
       playQuest();
     }
   } else if (id.startsWith("vein")) {
-    const i = Number(id.slice(4)), v = grotto.veins[i];
-    v.hits++; v.shake = 1;
-    playGnaw();
-    if (v.hits >= ORE_HITS) {
-      v.hits = 0; v.readyAt = refs.time + ORE_REGROW;
-      earn(3, "Жила расколота");
-    }
+    const i = Number(id.slice(4)), v = grotto.veins[i], at = VEINS[i];
+    // удар засчитывается в тот момент, когда кирка касается камня
+    playAnim("mine", 0.7, { face: at, at: 0.4, hit: () => {
+      v.hits++; v.shake = 1;
+      playGnaw();
+      refs.cam.shake = Math.min(0.5, refs.cam.shake + 0.2);
+      burst(at.x, caveFloor(at.x, at.z) + 0.55, at.z, "#c9d8ff", 14, 1.8);
+      if (v.hits >= ORE_HITS) {
+        v.hits = 0; v.readyAt = refs.time + ORE_REGROW;
+        earn(3, "Жила расколота");
+      }
+    } });
   } else if (id.startsWith("bed")) {
-    grotto.beds[Number(id.slice(3))] = refs.time + BED_REGROW;
-    earn(1, "Гриб срезан");
+    const i = Number(id.slice(3)), at = BEDS[i];
+    playAnim("cut", 1, { face: at, at: 0.7, hit: () => {
+      grotto.beds[i] = refs.time + BED_REGROW;
+      burst(at.x, caveFloor(at.x, at.z) + 0.2, at.z, "#8fe8c0", 10, 1.1);
+      earn(1, "Гриб срезан");
+    } });
   } else if (id in SPOTS) talk(id as GrottoNpcId);
 }
 
