@@ -331,7 +331,7 @@ export function DDGI() {
     // центр объёма — герой, в меню — перед камерой
     const p = refs.player;
     const cam = state.camera;
-    const under = cam.position.y < -8;
+    const under = cam.position.y < -4.5;
     const focus = under || Math.hypot(cam.position.x - p.x, cam.position.z - p.z) < 14 ? p : { x: cam.position.x, y: groundHeight(cam.position.x, cam.position.z), z: cam.position.z };
     if (under !== sys.under) {
       sys.under = under;

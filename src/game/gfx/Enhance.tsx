@@ -76,7 +76,7 @@ export function Enhance({ graphics }: { graphics: string }) {
       if (!mesh.isMesh || (mesh as unknown as THREE.SkinnedMesh).isSkinnedMesh) return;
       for (let q = o.parent; q; q = q.parent) if ((q as THREE.Bone).isBone) return; // части персонажей не трогаем
       const m = mesh.material as THREE.MeshStandardMaterial;
-      if (!m.isMeshStandardMaterial || m.transparent || seen.has(m) || /rj-(terrain|cave)/.test(m.customProgramCacheKey())) return;
+      if (!m.isMeshStandardMaterial || m.transparent || (seen.has(m) || m.userData.pom) || /rj-(terrain|cave)/.test(m.customProgramCacheKey())) return;
       enhance(m, m.userData.plant || (m.side === THREE.DoubleSide && m.vertexColors));
     });
   });

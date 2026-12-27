@@ -1,6 +1,7 @@
 // Материалы земли и пещер: смешение слоёв по высоте, трипланар, бамп из производных.
 import * as THREE from "three";
 import { injectDDGI } from "./ddgiShared";
+import { injectPOM } from "./pom";
 import { GROUND_PALETTE } from "./geometry";
 
 /** бесшовный периодический шум */
@@ -176,12 +177,14 @@ export function caveMaterial(bump: boolean) {
             // слоистые прожилки на стенах
             float strata = sin(vCp.y * 5.5 + big.g * 6.0);
             diffuseColor.rgb *= 1.0 + strata * 0.13 * (1.0 - rjFloor);
-            rjH = mix(d.b * 0.2, d.g * 0.09, rjFloor);
+            rjH = mix(d.b * 0.08, d.g * 0.04, rjFloor);
           }`
         )
         .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${bump ? "normal = rjBump(-vViewPosition, normal, rjH);" : ""}`);
+    // скальная кладка на стенах, комковатая земля под лапами — с параллаксом
+    if (bump) injectPOM(sh, "rock", { top: "soil", scale: 0.5, depth: 0.11, far: 22 });
     injectDDGI(sh);
   };
-  m.customProgramCacheKey = () => `rj-cave-${bump}`;
+  m.customProgramCacheKey = () => `rj-cave-pom-${bump}`;
   return m;
 }

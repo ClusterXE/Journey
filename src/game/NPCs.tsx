@@ -1,3 +1,4 @@
+import { pom } from "./gfx/pom";
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
@@ -225,11 +226,11 @@ export function NPCs() {
         {/* пенёк, на котором сидит Чик */}
         <mesh position={[0, 0.43, 0]} castShadow receiveShadow>
           <cylinderGeometry args={[0.26, 0.38, 0.9, 14]} />
-          <meshStandardMaterial color="#5a4232" roughness={1} />
+          <meshStandardMaterial {...pom("wood", { scale: 1.1, depth: 0.07 })} color="#5a4232" roughness={1} />
         </mesh>
         <mesh position={[0, 0.885, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <circleGeometry args={[0.25, 14]} />
-          <meshStandardMaterial color="#a5825a" roughness={1} />
+          <meshStandardMaterial {...pom("wood", { scale: 1.6, depth: 0.04, top: "planks" })} color="#a5825a" roughness={1} />
         </mesh>
       </CreatureNpc>
     </group>

@@ -1,27 +1,40 @@
-// Постобработка: GTAO (с временным накоплением) → bloom → тонмаппинг → цветокоррекция с виньеткой.
+// Постобработка: сцена + GTAO → объёмный свет и туман → bloom → ACES Filmic с цветокоррекцией.
 import { useEffect, useMemo } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { FullScreenQuad, Pass } from "three/examples/jsm/postprocessing/Pass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
-import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
+import { VolumetricPass } from "./gfx/Volumetric";
 
-const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 } },
+// Финальный проход: вся цветовая работа идёт в линейном HDR, затем ACES Filmic → sRGB → лёгкий грейд.
+const FilmicShader = {
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uExposure: { value: 1.05 }, uCave: { value: 0 } },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float uTime; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float uTime, uExposure, uCave; varying vec2 vUv;
+    // RRT + ODT (аппроксимация Стивена Хилла) — те же матрицы, что в THREE.ACESFilmicToneMapping
+    const mat3 ACES_IN = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
+    const mat3 ACES_OUT = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
+    vec3 aces(vec3 c){
+      c = ACES_IN * (c / 0.6);
+      c = (c * (c + 0.0245786) - 0.000090537) / (c * (0.983729 * c + 0.4329510) + 0.238081);
+      return clamp(ACES_OUT * c, 0.0, 1.0);
+    }
     void main(){
-      vec3 c = texture2D(tDiffuse, vUv).rgb;
-      float l = dot(c, vec3(0.299,0.587,0.114));
-      c = mix(vec3(l), c, 1.1);                                  // насыщенность
-      c += mix(vec3(-0.012,0.0,0.022), vec3(0.028,0.012,-0.015), smoothstep(0.1,0.8,l)); // холодные тени, тёплый свет
+      vec3 c = max(texture2D(tDiffuse, vUv).rgb, 0.0);
       vec2 d = vUv - 0.5;
-      c *= 1.0 - dot(d,d) * 0.55;                                 // виньетка
-      c += (fract(sin(dot(vUv * 913.0 + fract(uTime), vec2(12.9898,78.233))) * 43758.5453) - 0.5) / 190.0;
+      // в HDR: экспозиция, виньетка объектива и мягкий контраст вокруг среднего серого
+      c *= uExposure * (1.0 - dot(d, d) * 0.6);
+      c = 0.18 * pow(c / 0.18, vec3(1.04));
+      c = aces(c);
+      c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+      float l = dot(c, vec3(0.299, 0.587, 0.114));
+      c = mix(vec3(l), c, 1.1);                                    // насыщенность, которую «съедает» ACES
+      vec3 warm = mix(vec3(0.028, 0.012, -0.015), vec3(0.035, 0.01, -0.018), uCave);
+      c += mix(vec3(-0.012, 0.0, 0.022), warm, smoothstep(0.1, 0.8, l)); // холодные тени, тёплый свет
+      c += (fract(sin(dot(vUv * 913.0 + fract(uTime), vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 190.0;
       gl_FragColor = vec4(c, 1.0);
     }`,
 };
@@ -136,7 +149,8 @@ const compositeFrag = `
   }`;
 
 class SceneAOPass extends Pass {
-  private sceneRT: THREE.WebGLRenderTarget;
+  readonly sceneRT: THREE.WebGLRenderTarget;
+  private copy = new THREE.ShaderMaterial({ vertexShader: quadVert, fragmentShader: `uniform sampler2D tColor; varying vec2 vUv; void main(){ gl_FragColor = texture2D(tColor, vUv); }`, uniforms: { tColor: { value: null } }, depthTest: false, depthWrite: false });
   private aoRT: THREE.WebGLRenderTarget;
   private hist: THREE.WebGLRenderTarget[];
   private ao: THREE.ShaderMaterial;
@@ -146,7 +160,7 @@ class SceneAOPass extends Pass {
   private prevViewProj = new THREE.Matrix4();
   private frame = 0;
 
-  constructor(private scene: THREE.Scene, private camera: THREE.PerspectiveCamera, slices: number, steps: number, private scale: number) {
+  constructor(private scene: THREE.Scene, private camera: THREE.PerspectiveCamera, slices: number, steps: number, private scale: number, private useAO = true) {
     super();
     this.needsSwap = true;
     this.sceneRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
@@ -184,6 +198,11 @@ class SceneAOPass extends Pass {
       renderer.setRenderTarget(rt);
       this.quad.render(renderer);
     };
+    if (!this.useAO) {
+      this.copy.uniforms.tColor.value = this.sceneRT.texture;
+      draw(this.copy, this.renderToScreen ? null : writeBuffer);
+      return;
+    }
     this.frame = (this.frame + 1) % 64;
 
     const a = this.ao.uniforms;
@@ -213,7 +232,7 @@ class SceneAOPass extends Pass {
   dispose() {
     this.sceneRT.depthTexture?.dispose();
     this.sceneRT.dispose(); this.aoRT.dispose(); this.hist.forEach((t) => t.dispose());
-    this.ao.dispose(); this.temporal.dispose(); this.comp.dispose(); this.quad.dispose();
+    this.ao.dispose(); this.temporal.dispose(); this.comp.dispose(); this.copy.dispose(); this.quad.dispose();
   }
 }
 
@@ -231,17 +250,16 @@ function Composer({ graphics }: { graphics: string }) {
 
   const fx = useMemo(() => {
     const heavy = graphics === "high" || graphics === "ultra";
-    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: heavy ? 0 : 4 });
+    const ultra = graphics === "ultra";
+    const cam = camera as THREE.PerspectiveCamera;
+    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
     const composer = new EffectComposer(gl, target);
-    if (heavy) {
-      const cam = camera as THREE.PerspectiveCamera;
-      // ультра: 3 среза × 10 шагов в полном разрешении; высокая: 2 × 6 в 0.6
-      const ultra = graphics === "ultra";
-      composer.addPass(new SceneAOPass(scene, cam, ultra ? 3 : 2, ultra ? 10 : 6, ultra ? 1 : 0.6));
-      composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.16, 0.3, 2.4));
-    } else composer.addPass(new RenderPass(scene, camera));
-    composer.addPass(new OutputPass());
-    const grade = new ShaderPass(GradeShader);
+    // ультра: AO 3 среза × 10 шагов в полном разрешении; высокая: 2 × 6 в 0.6; средняя — без AO
+    const main = new SceneAOPass(scene, cam, ultra ? 3 : 2, ultra ? 10 : 6, ultra ? 1 : heavy ? 0.6 : 0.25, heavy);
+    composer.addPass(main);
+    composer.addPass(new VolumetricPass(scene, cam, main.sceneRT.depthTexture!, ultra ? 48 : heavy ? 32 : 18, ultra ? 0.66 : heavy ? 0.5 : 0.35));
+    if (heavy) composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.16, 0.3, 2.4));
+    const grade = new ShaderPass(FilmicShader);
     composer.addPass(grade);
     return { composer, grade };
   }, [gl, scene, camera, graphics]);
@@ -258,7 +276,12 @@ function Composer({ graphics }: { graphics: string }) {
 
   // приоритет 1 — рендерим сами, после всех обновлений сцены
   useFrame((st) => {
-    (fx.grade.uniforms as typeof GradeShader.uniforms).uTime.value = st.clock.elapsedTime;
+    const u = fx.grade.uniforms as typeof FilmicShader.uniforms;
+    const cave = st.camera.position.y < -4.5;
+    u.uTime.value = st.clock.elapsedTime;
+    // экспозицию задаёт Atmosphere; в гротах глаз «привыкает» чуть сильнее
+    u.uExposure.value = st.gl.toneMappingExposure * (cave ? 1.12 : 1);
+    u.uCave.value = cave ? 1 : 0;
     fx.composer.render();
   }, 1);
 

@@ -111,7 +111,7 @@ export function Fox({ id, waypoints, color = "#c96a2e" }: { id: string; waypoint
     }
 
     if (detect > 0) {
-      s.alert = Math.min(100, s.alert + detect * dt * 42);
+      s.alert = Math.min(100, s.alert + detect * dt * (useGame.getState().flags.g_boots ? 28 : 42));
       if (s.alert > 72 && !s.chase) {
         s.chase = true; s.loseT = 0;
         if (!s.growled) { playGrowl(); s.growled = true; setTimeout(() => (s.growled = false), 5000); }
@@ -249,7 +249,7 @@ export function Owl() {
       if (p.sneaking) detect *= 0.4;
     }
     if (detect > 0) {
-      st.alert = Math.min(100, st.alert + detect * dt * 52);
+      st.alert = Math.min(100, st.alert + detect * dt * (useGame.getState().flags.g_boots ? 35 : 52));
       if (st.alert > 78) {
         st.swoop = 2.2; st.tx = p.x; st.tz = p.z; st.cd = 10; st.alert = 0; st.chasing = true;
         playGrowl();

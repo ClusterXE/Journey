@@ -1,5 +1,8 @@
 import { PimGame } from "./ui/PimGame";
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
+import { Splash } from "./ui/Splash";
+import { TravelScreen } from "./ui/TravelScreen";
+import { GrottoUI } from "./ui/GrottoUI";
 import { Canvas, useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { useGame, refs } from "./game/store";
@@ -84,13 +87,16 @@ function Overlays() {
 export default function App() {
   const phase = useGame((s) => s.phase);
   const graphics = useGame((s) => s.graphics);
-  const paused = useGame((s) => s.menu !== null || s.mini || s.tutorial !== null);
+  const paused = useGame((s) => s.menu !== null || s.mini || s.tutorial !== null || s.panel !== null);
   const max = graphics === "low" ? 0.75 : graphics === "medium" ? 1 : graphics === "high" ? 1.35 : 1.5;
+  // интро студии: сцена монтируется под ним, меню появляется после
+  const [boot, setBoot] = useState(false);
+  const [intro, setIntro] = useState(true);
   const dpr = Math.min(max, window.devicePixelRatio || 1);
 
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-[#0c1626] font-sans select-none">
-      <Canvas
+      {boot && <Canvas
         frameloop={paused ? "demand" : "always"}
         shadows
         dpr={dpr}
@@ -105,17 +111,20 @@ export default function App() {
         <Suspense fallback={null}>
           <Scene />
         </Suspense>
-      </Canvas>
+      </Canvas>}
 
       <IconDefs />
       {phase === "intro" && <Intro />}
       {(phase === "playing" || phase === "dead" || phase === "victory") && <HUD />}
-      {phase === "menu" && <MainMenu />}
+      {phase === "menu" && !intro && <MainMenu />}
       {phase === "dead" && <DeathScreen />}
       {phase === "victory" && <VictoryScreen />}
 
       {phase === "playing" && <GameMenu />}
       {phase === "playing" && <Overlays />}
+      {phase === "playing" && <GrottoUI />}
+      <TravelScreen />
+      {intro && <Splash onBoot={() => setBoot(true)} onDone={() => setIntro(false)} />}
     </div>
   );
 }

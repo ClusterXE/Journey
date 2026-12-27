@@ -6,6 +6,7 @@ import { useGame, refs, STAMINA_MAX } from "../game/store";
 import { WORLD, groundHeight } from "../game/world";
 import { playQuest } from "../game/audio";
 import { stage } from "../game/cine";
+import { resetGrotto } from "../game/grotto/logic";
 // логотип из src/logo.svg; пока файла нет, остаётся текстовое название
 const logo = Object.values(import.meta.glob("../logo.svg", { eager: true, query: "?url", import: "default" }))[0] as string | undefined;
 
@@ -17,6 +18,8 @@ export function resetRun(full: boolean) {
     refs.gnaw.progress = 0;
     st.set({ quest: 0, seeds: 0, flags: {}, deaths: 0, timePlayed: 0, acorns: 0, crystals: 0, trinkets: 0, webs: 0, places: [], raceOn: false, raceIdx: 0, raceTime: 0, raceBest: null, toast: null });
     refs.berryReady = {};
+    resetGrotto();
+    st.set({ coins: 0, carry: false });
   }
   refs.player.x = WORLD.spawn.x;
   refs.player.z = WORLD.spawn.z;
@@ -40,7 +43,7 @@ export function resetRun(full: boolean) {
   refs.predators.forEach((p) => { p.alert = 0; p.chasing = false; });
   st.set({
     hearts: 12, stamina: STAMINA_MAX, detection: 0, chased: false,
-    dialogue: null, cinBar: false, prompt: null, card: null, tutorial: null, menu: null,
+    panel: null, travel: null, dialogue: null, cinBar: false, prompt: null, card: null, tutorial: null, menu: null,
     gnawProgress: 0, gnawing: false, gnawTarget: null,
   });
 }

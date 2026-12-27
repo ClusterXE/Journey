@@ -55,7 +55,7 @@ export function beginStage(npcId: string) {
     return;
   }
   const n = NPC_SPOTS[npcId as keyof typeof NPC_SPOTS];
-  const { dist } = ACTORS[npcId];
+  const { dist } = ACTORS[npcId] ?? ACTORS.villager;
   const base = Math.atan2(p.x - n.x, p.z - n.z);
   stage.nx = n.x; stage.nz = n.z;
   let best = { score: -1e9, hx: p.x, hz: p.z, side: 1 };
@@ -147,7 +147,7 @@ export function dialogueCamera(camera: THREE.PerspectiveCamera, dlg: DialogueSta
       look.set(0, p.y - 9, -165);
     }
   } else {
-    const info = ACTORS[dlg.npcId];
+    const info = (ACTORS[dlg.npcId] ?? ACTORS.villager);
     const ny = (p.underground ? burrowFloor(stage.nx, stage.nz) : groundHeight(stage.nx, stage.nz)) + info.head;
     let ux = stage.nx - stage.hx, uz = stage.nz - stage.hz;
     const l = Math.hypot(ux, uz) || 1; ux /= l; uz /= l;

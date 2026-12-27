@@ -33,7 +33,7 @@ const ICONS: Record<string, IconName> = { acorn: "acorn", crystal: "crystal", tr
 /** до четырёх ближайших находок и собеседников в радиусе 30 м */
 function nearby(px: number, pz: number) {
   const g = useGame.getState();
-  const under = g.playerY < -8;
+  const under = g.playerY < -4.5;
   const list = ITEMS.filter((i) => i.kind !== "berry" && i.under === under && !refs.collectedSeeds.has(i.id)).map((i) => ({ id: i.id, x: i.x, z: i.z, icon: ICONS[i.kind] as IconName }));
   if (!under)
     for (const [id, flag] of [["squirrel", "squirrelDone"], ["hedgehog", "hedgehogDone"], ["snail", "metSnail"]] as const)

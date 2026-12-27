@@ -25,6 +25,7 @@ import { DaySky, day, updateDay } from "./DaySky";
 import { OldGrove } from "./OldGrove";
 import { Gorge } from "./GorgeScene";
 import { fbm2 } from "./noise";
+import { pom } from "./gfx/pom";
 import { refs, useGame } from "./store";
 
 const earthNoise = (x: number, z: number) => (fbm2(x, z) - 0.5) * 2;
@@ -123,7 +124,7 @@ function Portals() {
           <group key={p.id} position={[p.top.x, y, p.top.z]}>
             {/* холмик */}
             <mesh geometry={mounds[i]} position={[0, 0.05, 0]} castShadow receiveShadow>
-              <meshStandardMaterial vertexColors roughness={1} />
+              <meshStandardMaterial vertexColors roughness={1} {...pom("soil", { scale: 0.75, depth: 0.14 })} />
             </mesh>
             {/* дыра */}
             <mesh position={[0, 0.55, 0.9]} rotation={[-0.5, 0, 0]}>
@@ -132,7 +133,7 @@ function Portals() {
             </mesh>
             <mesh position={[0, 0.55, 0.92]} rotation={[-0.5, 0, 0]}>
               <torusGeometry args={[0.85, 0.16, 8, 18]} />
-              <meshStandardMaterial color="#7a5c3e" roughness={0.9} />
+              <meshStandardMaterial color="#7a5c3e" roughness={0.9} {...pom("wood", { scale: 1.4, depth: 0.06 })} />
             </mesh>
           </group>
         );
@@ -147,7 +148,7 @@ function MountainAndCity() {
     <group>
       {[[0, -230, 90, 95], [-110, -215, 70, 62], [105, -220, 80, 70], [-55, -260, 75, 80], [65, -265, 85, 74]].map(([x, z, r, h]) => (
         <group key={x} position={[x, h / 2 - 4, z]}>
-          <mesh><coneGeometry args={[r, h, 9]} /><meshStandardMaterial color="#62718a" flatShading fog={false} /></mesh>
+          <mesh><coneGeometry args={[r, h, 9]} /><meshStandardMaterial color="#62718a" flatShading fog={false} {...pom("wood", { scale: 0.028, depth: 3.5, far: 420 })} /></mesh>
           <mesh position={[0, h * 0.35, 0]}><coneGeometry args={[r * 0.155, h * 0.31, 9]} /><meshStandardMaterial color="#eef2f6" flatShading fog={false} /></mesh>
         </group>
       ))}
@@ -201,7 +202,7 @@ function Atmosphere({ graphics, surface, cave }: { graphics: string; surface: Re
     const p = refs.player;
     const phase = useGame.getState().phase;
     const menu = phase === "menu";
-    const under = st.camera.position.y < -8;
+    const under = st.camera.position.y < -4.5;
     // на поверхности пещеры не рисуются и наоборот
     if (surface.current) surface.current.visible = !under;
     if (cave.current) cave.current.visible = under;
@@ -230,7 +231,8 @@ function Atmosphere({ graphics, surface, cave }: { graphics: string; surface: Re
     if (hemi.current) hemi.current.intensity = under ? 1.15 : 0.4 - day.night * 0.1;
     // тёплый «свет грибов» рядом с героем, чтобы в норах всё читалось
     if (lantern.current) {
-      lantern.current.intensity = under ? (useGame.getState().dialogue ? 9 : 4.5) : day.night * 1.5;
+      const lamp = useGame.getState().flags.g_lamp ? 2.4 : 1;
+      lantern.current.intensity = (under ? (useGame.getState().dialogue ? 9 : 4.5) : day.night * 1.5) * lamp;
       lantern.current.position.set(p.x + 0.8, p.y + 2.4, p.z + 0.6);
     }
   });
@@ -245,6 +247,7 @@ function Atmosphere({ graphics, surface, cave }: { graphics: string; surface: Re
       <directionalLight
         key={size}
         ref={sun}
+        name="sun"
         intensity={SUN_INTENSITY}
         color={SUN_COLOR}
         castShadow={graphics !== "low"}

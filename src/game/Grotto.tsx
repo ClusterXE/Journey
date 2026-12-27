@@ -9,6 +9,9 @@ import { part, paint, mergeGeometries, rockGeometry, mushroomGeometry, blade, ac
 import { CAVE_BOUNDS, CAVE_GLOWS, CAVE_LIGHTS, CHAMBERS, LAKE, TUNNELS, caveField, caveFloor, cavePlan, caveSdf } from "./cave";
 import { BURROW_PORTALS, UNDER_Y } from "./world";
 import { fbm2, noise3, rng } from "./noise";
+import { CAVE_CLEAR } from "./grotto/layout";
+import { GrottoLife } from "./grotto/Life";
+import { pom } from "./gfx/pom";
 import { refs, useGame } from "./store";
 
 function buildCave(voxel: number) {
@@ -102,7 +105,7 @@ function caveSectors(voxel: number) {
 /** высота свода над точкой */
 function ceilingAt(x: number, z: number) {
   const f = caveFloor(x, z);
-  for (let y = f + 1; y < f + 9; y += 0.12) if (caveSdf(x, y, z) > 0) return y;
+  for (let y = f + 1; y < f + 12; y += 0.12) if (caveSdf(x, y, z) > 0) return y;
   return f + 3;
 }
 
@@ -136,9 +139,9 @@ function CaveDecor() {
       const c = CHAMBERS[Math.floor(rand() * CHAMBERS.length)];
       const a = rand() * 6.28, d = Math.sqrt(rand()) * c.r;
       const x = c.x + Math.cos(a) * d, z = c.z + Math.sin(a) * d;
-      return cavePlan(x, z).d < -pad ? [x, z] : null;
+      return cavePlan(x, z).d < -pad && !CAVE_CLEAR.some((q) => Math.hypot(x - q.x, z - q.z) < q.r) ? [x, z] : null;
     };
-    for (let i = 0; i < 150; i++) {
+    for (let i = 0; i < 320; i++) {
       const p = randomSpot(0.8);
       if (!p) continue;
       const l = 0.3 + rand() * rand() * 1.8;
@@ -147,13 +150,13 @@ function CaveDecor() {
       stone.push(part(spike(0.09 + l * 0.14, l, i), "#59412c", [p[0], top + 0.15, p[1]], [Math.PI, 0, 0]));
     }
     // сталагмиты — только у стен, чтобы не мешать бегу
-    for (let i = 0; i < 400 && stone.length < 230; i++) {
+    for (let i = 0; i < 900 && stone.length < 500; i++) {
       const p = randomSpot(0.05);
       if (!p || cavePlan(p[0], p[1]).d < -0.7) continue;
       const l = 0.3 + rand() * 0.9;
       stone.push(part(spike(0.14 + l * 0.18, l, i), "#6a5036", [p[0], caveFloor(p[0], p[1]) - 0.08, p[1]]));
     }
-    for (let i = 0; i < 520; i++) {
+    for (let i = 0; i < 1000; i++) {
       const p = randomSpot(0.2);
       if (!p) continue;
       const s = 0.05 + rand() * rand() * 0.22;
@@ -179,13 +182,13 @@ function CaveDecor() {
       const x = cathedral.x + Math.cos(a) * (cathedral.r - 0.4), z = cathedral.z + Math.sin(a) * (cathedral.r - 0.4);
       const cx = cathedral.x + Math.cos(a + 0.7) * 2, cz = cathedral.z + Math.sin(a + 0.7) * 2;
       tube([
-        new THREE.Vector3(cx, UNDER_Y + 7.4, cz),
+        new THREE.Vector3(cx, UNDER_Y + 10, cz),
         new THREE.Vector3((x + cx) / 2, UNDER_Y + 6 + rand(), (z + cz) / 2),
         new THREE.Vector3(x, UNDER_Y + 3 + rand() * 2, z),
         new THREE.Vector3(x + Math.cos(a) * 0.3, UNDER_Y - 0.4, z + Math.sin(a) * 0.3),
       ], 0.2 + rand() * 0.28, i % 2 ? "#7c5d3e" : "#94714c");
     }
-    for (let i = 0; i < 260; i++) {
+    for (let i = 0; i < 460; i++) {
       const p = randomSpot(0.1);
       if (!p) continue;
       const top = ceilingAt(p[0], p[1]), l = 0.4 + rand() * 1.4;
@@ -215,7 +218,8 @@ function CaveDecor() {
     <group>
       {geos.map((g, i) => (
         <mesh key={i} geometry={g} castShadow receiveShadow>
-          <meshStandardMaterial vertexColors roughness={0.9} />
+          {/* 0 — камни, 1 — галька, 2 — корни: у корней кора, а не кладка */}
+          <meshStandardMaterial vertexColors roughness={0.9} {...(i === 2 ? pom("wood", { scale: 1.3, depth: 0.04 }) : pom("rock", { scale: 0.9, depth: 0.07 }))} />
         </mesh>
       ))}
     </group>
@@ -269,11 +273,32 @@ function Glows() {
           </group>
         );
       })}
-      {CAVE_LIGHTS.map((l, i) => (
-        <pointLight key={i} position={[l.x, UNDER_Y + l.y, l.z]} color={l.color} intensity={l.intensity} distance={l.dist} />
-      ))}
+      <LightPool />
     </group>
   );
+}
+
+function LightPool() {
+  const refsL = useRef<(THREE.PointLight | null)[]>([]);
+  const order = useMemo(() => CAVE_LIGHTS.map((l) => ({ l, d: 0 })), []);
+  useFrame((st) => {
+    if (!refs.player.underground) return;
+    const p = refs.player;
+    for (const o of order) o.d = Math.hypot(o.l.x - p.x, o.l.z - p.z) - o.l.dist * 0.5;
+    order.sort((a, b) => a.d - b.d);
+    const edge = order[8]?.d ?? 1e9;
+    const t = st.clock.elapsedTime;
+    for (let i = 0; i < 8; i++) {
+      const light = refsL.current[i], o = order[i];
+      if (!light || !o) continue;
+      const flicker = o.l.color === "#ff8a3c" ? 0.86 + Math.sin(t * 11) * 0.08 + Math.sin(t * 23) * 0.06 : 1;
+      light.position.set(o.l.x, UNDER_Y + o.l.y, o.l.z);
+      light.color.set(o.l.color);
+      light.distance = o.l.dist;
+      light.intensity = o.l.intensity * flicker * THREE.MathUtils.clamp((edge - o.d) / 4, 0, 1);
+    }
+  });
+  return <>{Array.from({ length: 8 }, (_, i) => <pointLight key={i} ref={(l) => { refsL.current[i] = l; }} />)}</>;
 }
 
 /** домашняя зала: гнездо из соломы, кладовая, листья-лежанки */
@@ -397,6 +422,7 @@ function Dust() {
 
 /** световые шахты под выходами наружу */
 function Shafts() {
+  const volumetric = useGame((s) => s.graphics !== "low");
   const geo = useMemo(() => {
     const g = new THREE.CylinderGeometry(0.55, 1.35, 1, 24, 8, true);
     g.translate(0, 0.5, 0);
@@ -408,7 +434,7 @@ function Shafts() {
         const f = caveFloor(p.bottom.x, p.bottom.z);
         return (
           <group key={p.id} position={[p.bottom.x, f, p.bottom.z]}>
-            <mesh geometry={geo} scale={[1, ceilingAt(p.bottom.x, p.bottom.z) - f + 0.2, 1]}>
+            <mesh visible={!volumetric} geometry={geo} scale={[1, ceilingAt(p.bottom.x, p.bottom.z) - f + 0.2, 1]}>
               <meshBasicMaterial color="#ffe9ae" vertexColors transparent opacity={0.6} side={THREE.DoubleSide} depthWrite={false} blending={THREE.AdditiveBlending} />
             </mesh>
             <mesh position={[0, 0.06, 0]} rotation={[-Math.PI / 2, 0, 0]}>
@@ -452,7 +478,7 @@ function Blockage() {
   return (
     <group ref={group} position={[6, y, 26]}>
       <mesh geometry={geo} castShadow receiveShadow>
-        <meshStandardMaterial vertexColors roughness={0.95} />
+        <meshStandardMaterial vertexColors roughness={0.95} {...pom("wood", { scale: 1.1, depth: 0.05, top: "rock" })} />
       </mesh>
     </group>
   );
@@ -470,6 +496,7 @@ export function Burrow({ graphics }: { graphics: string }) {
       <Drips />
       <Dust />
       <Blockage />
+      <GrottoLife graphics={graphics} />
     </group>
   );
 }

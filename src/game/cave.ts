@@ -6,12 +6,15 @@ export interface Chamber { id: string; name: string; x: number; z: number; r: nu
 export interface Tunnel { pts: [number, number][]; w: number; h: number }
 
 export const CHAMBERS: Chamber[] = [
-  { id: "home", name: "Домашняя зала", x: -2, z: 32, r: 8.2, h: 4.6 },
-  { id: "mushroom", name: "Грибной грот", x: 11, z: 15, r: 7.8, h: 6 },
-  { id: "forest", name: "Лесной отнорок", x: 16, z: 2.5, r: 4.4, h: 4 },
-  { id: "lake", name: "Подземное озеро", x: -13, z: 8, r: 9.5, h: 6.4 },
-  { id: "roots", name: "Корневой собор", x: 2, z: -15, r: 8, h: 7 },
-  { id: "crystal", name: "Хрустальная пещера", x: 36, z: -4, r: 9, h: 6.6 },
+  { id: "home", name: "Домашняя зала", x: -2, z: 32, r: 8.4, h: 6 },
+  { id: "mushroom", name: "Грибной грот", x: 11, z: 15, r: 9, h: 8 },
+  { id: "forest", name: "Лесной отнорок", x: 16, z: 2.5, r: 4.6, h: 4.4 },
+  { id: "lake", name: "Подземное озеро", x: -13, z: 8, r: 12, h: 9 },
+  { id: "roots", name: "Корневой собор", x: 2, z: -15, r: 10.5, h: 9.5 },
+  { id: "crystal", name: "Хрустальная пещера", x: 36, z: -4, r: 11, h: 9 },
+  { id: "market", name: "Подземный торг", x: 30, z: 34, r: 13.5, h: 9.2 },
+  { id: "quarry", name: "Каменоломня", x: 52, z: 15, r: 11.5, h: 8.6 },
+  { id: "tavern", name: "Тёплый очаг", x: 12, z: 55, r: 9, h: 6.8 },
   { id: "eastexit", name: "Каменный отнорок", x: 30, z: -30, r: 4.6, h: 4.2 },
   { id: "westexit", name: "Речной отнорок", x: -26, z: -12, r: 4.6, h: 4.2 },
   { id: "southexit", name: "Старый отнорок", x: -28, z: 47.5, r: 4.8, h: 4.2 },
@@ -35,9 +38,15 @@ export const TUNNELS: Tunnel[] = [
   { pts: [[15, 15], [22, 14], [27, 8], [33, -1]], w: 2.3, h: 3.6 },
   // хрусталь → каменный лаз
   { pts: [[37, -8], [39, -17], [35, -24], [30, -30]], w: 2.1, h: 3.2 },
+  // новые залы: грибной грот → торг → каменоломня → хрусталь, торг → очаг
+  // (с домашней залой не соединены намеренно — квестовый завал не обойти)
+  { pts: [[14, 19], [18, 24], [22, 28]], w: 2.5, h: 3.8 },
+  { pts: [[39, 32], [45, 27], [49, 21]], w: 2.5, h: 3.8 },
+  { pts: [[47, 9], [43, 4], [39, 0]], w: 2.3, h: 3.6 },
+  { pts: [[17, 53], [21, 47], [24, 41]], w: 2.3, h: 3.5 },
 ];
 
-export const CAVE_BOUNDS = { x0: -37, x1: 49, z0: -38, z1: 55, y0: UNDER_Y - 0.9, y1: UNDER_Y + 8.4 };
+export const CAVE_BOUNDS = { x0: -37, x1: 67, z0: -38, z1: 67, y0: UNDER_Y - 0.9, y1: UNDER_Y + 11.6 };
 
 /** подземное озеро */
 export const LAKE = { x: -15, z: 7, r: 4.6 };
@@ -67,6 +76,8 @@ export function cavePlan(x: number, z: number): { d: number; h: number } {
   for (const c of CHAMBERS) add(Math.hypot(x - c.x, z - c.z) - c.r, c.h);
   for (const t of TUNNELS)
     for (let i = 0; i < t.pts.length - 1; i++) {
+      const [p0, p1] = [t.pts[i], t.pts[i + 1]], pad = t.w + 5;
+      if (x < Math.min(p0[0], p1[0]) - pad || x > Math.max(p0[0], p1[0]) + pad || z < Math.min(p0[1], p1[1]) - pad || z > Math.max(p0[1], p1[1]) + pad) continue;
       const sd = segDist(x, z, t.pts[i][0], t.pts[i][1], t.pts[i + 1][0], t.pts[i + 1][1]) - t.w;
       add(sd, t.h);
     }
@@ -88,7 +99,7 @@ export function caveFloor(x: number, z: number): number {
 /** 3D SDF пустоты: <0 — воздух */
 export function caveField(x: number, y: number, z: number, d: number, h: number, floor: number): number {
   const hn = h * (0.9 + 0.22 * fbm2(x * 0.23 + 9, z * 0.23));
-  const R = Math.min(hn * 0.48, 1.9);
+  const R = Math.min(hn * 0.48, Math.max(1.9, hn * 0.3)); // в высоких залах своды куполом
   // нижняя кромка скругляется слабее верхней — пол остаётся плоским для лап
   const ym = floor + hn / 2;
   const Ry = y < ym ? Math.min(R, 0.9) : R;
@@ -118,6 +129,15 @@ export function chamberAt(x: number, z: number): Chamber | null {
 // ── Источники света и свечения (меш, материалы и DDGI берут отсюда) ──
 export interface Glow { x: number; z: number; color: string; kind: "shroom" | "crystal"; s: number }
 
+/** прежние радиусы залов — чтобы кристаллы и грибы отъехали вслед за стенами */
+const OLD_R: Record<string, number> = { home: 8.2, mushroom: 7.8, lake: 9.5, roots: 8, crystal: 9 };
+function spread(x: number, z: number): [number, number] {
+  const c = CHAMBERS.find((q) => OLD_R[q.id] && Math.hypot(x - q.x, z - q.z) < OLD_R[q.id] + 0.8);
+  if (!c) return [x, z];
+  const k = c.r / OLD_R[c.id];
+  return [c.x + (x - c.x) * k, c.z + (z - c.z) * k];
+}
+
 export const CAVE_GLOWS: Glow[] = (
   [
     // домашняя зала
@@ -134,12 +154,25 @@ export const CAVE_GLOWS: Glow[] = (
     [39, -10.5, "#c79aff", "crystal", 1.3], [33, -11, "#9fd4ff", "crystal", 1],
     // тоннели
     [-30.4, 33, "#8affc1", "shroom", 0.8], [-23.5, -3, "#7fd4ff", "shroom", 0.7], [24, 12.3, "#c79aff", "crystal", 0.8],
-    [38.5, -20, "#ffd27a", "shroom", 0.8], [12.6, -5.6, "#7fd4ff", "shroom", 0.6], [-28, 27, "#7fd4ff", "shroom", 0.6],
+    [38.5, -20, "#ffd27a", "shroom", 0.8],
+    // торг, каменоломня, очаг
+    [19, 37, "#8affc1", "shroom", 1.6], [42, 36, "#b48aff", "shroom", 1.4], [33, 21.5, "#7fd4ff", "shroom", 1.2],
+    [62, 19, "#9fd4ff", "crystal", 1.7], [55, 4.5, "#c79aff", "crystal", 1.2], [44, 17, "#ffd27a", "shroom", 0.9],
+    [4, 52, "#ffd27a", "shroom", 1], [18, 61, "#8affc1", "shroom", 1.1], [12.6, -5.6, "#7fd4ff", "shroom", 0.6], [-28, 27, "#7fd4ff", "shroom", 0.6],
   ] as [number, number, string, "shroom" | "crystal", number][]
-).map(([x, z, color, kind, s]) => ({ x, z, color, kind, s }));
+).map(([x, z, color, kind, s]) => {
+  const [sx, sz] = spread(x, z);
+  return { x: sx, z: sz, color, kind, s };
+});
 
 /** точечные источники (реальные) */
 export const CAVE_LIGHTS: { x: number; y: number; z: number; color: string; intensity: number; dist: number }[] = [
+  { x: 30, y: 5.4, z: 34, color: "#ffc877", intensity: 34, dist: 22 },
+  { x: 34, y: 3.2, z: 40, color: "#ffb35c", intensity: 16, dist: 12 },
+  { x: 23, y: 3.4, z: 35, color: "#8ae8c8", intensity: 12, dist: 13 },
+  { x: 52, y: 5, z: 15, color: "#ffb866", intensity: 30, dist: 20 },
+  { x: 59, y: 2.6, z: 18, color: "#8fc4ff", intensity: 12, dist: 11 },
+  { x: 12, y: 1.6, z: 56, color: "#ff8a3c", intensity: 24, dist: 17 },
   { x: -2, y: 3.2, z: 31, color: "#ffdf9e", intensity: 22, dist: 16 },
   { x: 11, y: 3.4, z: 15, color: "#8ae8c8", intensity: 16, dist: 15 },
   { x: -15, y: 3.6, z: 8, color: "#6fb8ff", intensity: 18, dist: 17 },

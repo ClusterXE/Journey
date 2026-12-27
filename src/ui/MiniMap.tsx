@@ -31,10 +31,10 @@ export function MapView({ full }: { full?: boolean }) {
   const svg = useRef<SVGSVGElement>(null);
 
   const k = full ? 0.9 / Math.sqrt(zoom) : 1;
-  const vw = full ? (under ? 96 : MAP_W / zoom) : 48;
-  const vh = full ? (under ? 102 : (MAP_W * 0.66) / zoom) : 48;
-  const cx = full ? (under ? 6 : Math.max(MAP.x0 + vw / 2, Math.min(MAP.x1 - vw / 2, pan.x))) : x;
-  const cz = full ? (under ? 9 : Math.max(MAP.z0 + vh / 2, Math.min(MAP.z1 - vh / 2, pan.z))) : z;
+  const vw = full ? (under ? 116 : MAP_W / zoom) : 48;
+  const vh = full ? (under ? 112 : (MAP_W * 0.66) / zoom) : 48;
+  const cx = full ? (under ? 15 : Math.max(MAP.x0 + vw / 2, Math.min(MAP.x1 - vw / 2, pan.x))) : x;
+  const cz = full ? (under ? 15 : Math.max(MAP.z0 + vh / 2, Math.min(MAP.z1 - vh / 2, pan.z))) : z;
 
   const arrow = <path d="M0 -3.6 L2.6 3 L0 1.4 L-2.6 3Z" fill="#f4762a" stroke="#fff3d6" strokeWidth="0.45" transform={`translate(${x} ${z}) rotate(${180 - deg}) scale(${k})`} />;
 

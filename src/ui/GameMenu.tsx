@@ -233,7 +233,8 @@ function useGameKeys(tab: number | null, options: boolean) {
   const set = useGame((s) => s.set);
   useEffect(() => {
     const act = (c: string) => {
-      const { menu: t, dialogue, tutorial } = useGame.getState();
+      const { menu: t, dialogue, tutorial, panel, travel } = useGame.getState();
+      if (panel || travel) return false;
       const open = (n: number | null) => { set({ menu: n }); if (n !== null) document.exitPointerLock?.(); };
       if (t === null) {
         if (dialogue || tutorial !== null) return false;

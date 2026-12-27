@@ -1,3 +1,4 @@
+import { pom } from "./gfx/pom";
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
@@ -39,7 +40,7 @@ export function OldGrove() {
     <group>
       {PLATFORMS.map((p, i) => (
         <mesh key={i} position={[p.x, groundHeight(p.x, p.z) + p.h - 0.15, p.z]} castShadow receiveShadow>
-          <cylinderGeometry args={[p.r, p.r * 0.45, 0.3, 14]} /><meshStandardMaterial color={i % 2 ? "#c58a4a" : "#d9a866"} roughness={0.8} />
+          <cylinderGeometry args={[p.r, p.r * 0.45, 0.3, 14]} /><meshStandardMaterial {...pom("wood", { scale: 1.6, depth: 0.04, top: "planks" })} color={i % 2 ? "#c58a4a" : "#d9a866"} roughness={0.8} />
         </mesh>
       ))}
       <mesh ref={heart} position={[top.x, 0, top.z]}>

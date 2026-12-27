@@ -1,4 +1,5 @@
 // Предметы и мини-игры: семечки, жёлуди, кристаллы, диковинки, ягоды, паутины, забег.
+import { pom } from "./gfx/pom";
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
@@ -193,7 +194,7 @@ function Web({ id, x, z, color, wing }: { id: string; x: number; z: number; colo
         {[-1.35, 1.35].map((o) => (
           <mesh key={o} position={[o, 1, 0]} rotation={[0, 0, -o * 0.1]} castShadow>
             <cylinderGeometry args={[0.05, 0.1, 2.3, 8]} />
-            <meshStandardMaterial color="#5a432d" roughness={1} />
+            <meshStandardMaterial {...pom("wood", { scale: 1.1, depth: 0.07 })} color="#5a432d" roughness={1} />
           </mesh>
         ))}
       </group>

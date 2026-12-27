@@ -6,6 +6,7 @@ import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { refs, useGame, objectiveFor, toggleSneak, STAMINA_MAX } from "./store";
+import { grottoSpots, grottoInteract } from "./grotto/logic";
 import { tryGrab, updateClimb, dropClimb, rockTop } from "./climb";
 import { groundHeight, terraceHeight, BURROW_PORTALS, GNAW_SPOTS, SEEDS, ITEMS, NPC_SPOTS, PLACES, RACE_POINTS, RACE_LIMIT, POND, grassDensity, streamDistance } from "./world";
 import { caveFloor as burrowFloor, caveSdf, LAKE } from "./cave";
@@ -75,7 +76,7 @@ export function Player({ furLevel }: { furLevel: string }) {
         const p = refs.player;
         if (p.climb) {
           if (!e.repeat) p.climbJump = true;
-        } else if (p.grounded && useGame.getState().phase === "playing" && !useGame.getState().dialogue) {
+        } else if (p.grounded && useGame.getState().phase === "playing" && !useGame.getState().dialogue && !useGame.getState().travel) {
           p.vy = p.sneaking ? 5 : 6.8;
           p.grounded = false;
           p.takeoffY = p.y;
@@ -194,6 +195,10 @@ export function Player({ furLevel }: { furLevel: string }) {
       stage.key = null;
     }
     const inDialogue = !!st.dialogue;
+    if (st.travel) { // идёт переход: управление отключено
+      for (const key of Object.keys(refs.keys)) refs.keys[key] = false;
+      ePressed.current = false; p.biteQueued = false; p.vx = p.vz = 0; p.iframes = Math.max(p.iframes, 3);
+    }
     if (inDialogue) { dropClimb(); p.climbJump = false; }
     if (p.climbCd > 0) p.climbCd -= dt;
     // стойка, выбранная в прыжке, применяется только на земле
@@ -258,7 +263,7 @@ export function Player({ furLevel }: { furLevel: string }) {
       if (newStam <= 0) p.winded = true;
     } else {
       // на бегу «через усталость» силы возвращаются медленнее, чем в покое
-      newStam = Math.min(STAMINA_MAX, stamina + dt * (p.climb ? 0 : p.sneaking ? 15 : p.winded && p.runPose ? 7 : 12));
+      newStam = Math.min(STAMINA_MAX, stamina + dt * (st.flags.g_flask ? 1.35 : 1) * (p.climb ? 0 : p.sneaking ? 15 : p.winded && p.runPose ? 7 : 12));
     }
     let hidden = false;
     const wasGrounded = p.grounded;
@@ -391,6 +396,7 @@ export function Player({ furLevel }: { furLevel: string }) {
     }
     // лужица в гроте — попить воды (стамина + капля здоровья)
     if (p.underground) consider("drink", "puddle", LAKE.x, 0, LAKE.z, "Попить из подземного озера", LAKE.r + 1);
+    if (p.underground) for (const g of grottoSpots()) consider("grotto", g.id, g.x, 0, g.z, g.label, g.r);
     const peakD = Math.hypot(p.x - cx(END_Z), p.z - END_Z);
     CAIRNS.forEach(([x, z, lift], i) => !st.flags[`cairn${i}`] && !p.underground && Math.abs(p.y - groundHeight(x, z) - lift) < 1.5 && consider("cairn", String(i), x, p.y, z, "Зажечь пирамидку", 1.8));
     if (!p.underground) {
@@ -408,7 +414,9 @@ export function Player({ furLevel }: { furLevel: string }) {
     if (ePressed.current) {
       ePressed.current = false;
       if (!inDialogue && cur) {
-        if (cur.kind === "npc") {
+        if (cur.kind === "grotto") {
+          grottoInteract(cur.id);
+        } else if (cur.kind === "npc") {
           let key = cur.id;
           if (key === "squirrel") key = st.flags.squirrelDone ? "squirrelAfter" : st.flags.metSquirrel && st.acorns >= 8 ? "squirrelReward" : "squirrel";
           if (key === "hedgehog") key = st.flags.hedgehogDone ? "hedgehogAfter" : st.flags.metHedgehog && st.crystals >= 5 ? "hedgehogReward" : "hedgehog";
@@ -449,18 +457,10 @@ export function Player({ furLevel }: { furLevel: string }) {
           if (n === 1) st.set({ card: { title: "Первое семечко", icon: "seed" } });
           st.set({ toast: n % 4 === 0 ? `Семечко ${n}/${st.seedsTotal} — здоровье +1 сердце` : `Семечко ${n}/${st.seedsTotal}` });
           if (n >= 3 && st.quest === 3) { playQuest(); st.set({ toast: "Мила будет довольна! Иди к ручью, к лягушке Ква" }); }
-        } else if (cur.kind === "portalDown") {
-          const portal = BURROW_PORTALS.find((q) => q.id === cur.id)!;
-          dropClimb(); p.underground = true; p.x = portal.bottom.x; p.z = portal.bottom.z;
-          p.y = burrowFloor(p.x, p.z) + 0.5; p.vy = 0;
-          camSnap.current = true;
-          st.set({ toast: "Ты спустился в гроты — пахнет корнями и грибами" });
-        } else if (cur.kind === "portalUp") {
-          const portal = BURROW_PORTALS.find((q) => q.id === cur.id)!;
-          dropClimb(); p.underground = false; p.x = portal.top.x + 1.5; p.z = portal.top.z + 1.5;
-          p.y = groundHeight(p.x, p.z) + 0.5; p.vy = 0;
-          camSnap.current = true;
-          st.set({ toast: "Ты выбрался на поверхность. Пригнись — лес следит!" });
+        } else if (cur.kind === "portalDown" || cur.kind === "portalUp") {
+          // сам перенос выполняет экран загрузки (game/travel.ts)
+          dropClimb(); p.vx = p.vz = p.speed = 0;
+          st.set({ travel: { dir: cur.kind === "portalDown" ? "down" : "up", id: cur.id }, prompt: null });
         } else if (cur.kind === "peak") {
           const dlg = storyDialogue("peak", "peak", st.flags)!;
           st.startDialogue({ ...dlg, index: 0 });
@@ -555,7 +555,7 @@ export function Player({ furLevel }: { furLevel: string }) {
         }
         if (near) {
           refs.gnaw.active = true; refs.gnaw.id = near.id;
-          refs.gnaw.progress += st.flags.hedgehogDone ? 0.45 : 0.24;
+          refs.gnaw.progress += (st.flags.hedgehogDone ? 0.45 : 0.24) * (st.flags.g_stone ? 1.4 : 1);
           refs.gnaw.shake = 1;
           p.gnawing = true;
           if (refs.gnaw.progress >= 1) completeGnaw(near.id);
@@ -568,7 +568,7 @@ export function Player({ furLevel }: { furLevel: string }) {
       p.gnawing = true;
       p.biteT = Math.max(p.biteT, 0.18);
       refs.gnaw.active = true; refs.gnaw.id = gnawSpot.id;
-      refs.gnaw.progress += dt / (st.flags.hedgehogDone ? 1.3 : 2.6);
+      refs.gnaw.progress += (dt * (st.flags.g_stone ? 1.4 : 1)) / (st.flags.hedgehogDone ? 1.3 : 2.6);
       refs.gnaw.shake = Math.max(refs.gnaw.shake, 0.4);
       gnawSndT.current -= dt;
       if (gnawSndT.current <= 0) { gnawSndT.current = 0.26; playGnaw(); refs.scare = { x: p.x, z: p.z, t: refs.time }; }
@@ -685,7 +685,7 @@ export function Player({ furLevel }: { furLevel: string }) {
         }
         camPos.set(p.x + (cx - p.x) * ok, cy + (cyy - cy) * ok, p.z + (cz - p.z) * ok);
       }
-      if (camSnap.current) { camera.position.copy(camPos); camSnap.current = false; }
+      if (camSnap.current || refs.camSnap) { camera.position.copy(camPos); camSnap.current = false; refs.camSnap = false; }
       else camera.position.lerp(camPos, 1 - Math.exp(-13 * dt));
       // тряска от укуса
       if (refs.cam.shake > 0.01) {

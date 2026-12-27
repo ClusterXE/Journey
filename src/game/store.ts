@@ -89,6 +89,11 @@ interface GameState {
   advanceDialogue: () => void;
   chooseLine: (i: number) => void;
   mini: boolean;
+  coins: number; // медяки гротов
+  carry: boolean; // ящик доставки на спине
+  panel: "shop" | "fishing" | "shells" | null;
+  /** переход между поверхностью и гротами (экран загрузки) */
+  travel: { dir: "down" | "up"; id: string } | null;
   setQuest: (q: number) => void;
   addFlag: (f: string) => void;
   addSeed: () => void;
@@ -153,17 +158,21 @@ export const useGame = create<GameState>((set, get) => ({
   set: (p) => set(p),
   damage: (halves) => {
     const { hearts, phase, difficulty } = get();
-    if (phase !== "playing") return;
+    if (phase !== "playing" || get().travel) return;
     const dmg = difficulty === 0 ? Math.ceil(halves / 2) : halves + (difficulty >= 2 ? difficulty - 1 : 0);
     const nh = Math.max(0, hearts - dmg);
     set({ hearts: nh });
     if (nh <= 0) {
-      set({ phase: "dead", deaths: get().deaths + 1, chased: false, detection: 0 });
+      set({ panel: null, phase: "dead", deaths: get().deaths + 1, chased: false, detection: 0 });
     }
   },
   heal: (halves) => set({ hearts: Math.min(12, get().hearts + halves) }),
   startDialogue: (d) => set({ dialogue: { ...d, index: 0 }, cinBar: true, prompt: null }),
   mini: false,
+  coins: 0,
+  carry: false,
+  panel: null,
+  travel: null,
   chooseLine: (i) => {
     const d = get().dialogue;
     const c = d?.lines[d.index].choices?.[i];
@@ -194,6 +203,16 @@ export const useGame = create<GameState>((set, get) => ({
       if (d.onDone === "metFrog") quest = Math.max(quest, 4);
       if (d.onDone === "metSparrow" && quest < 5) quest = 5;
       if (d.onDone === "playPim") set({ mini: true });
+      // гроты: после разговора открываем лавку / игру, Кузьма вручает ящик
+      if (d.onDone === "g_openShop" || d.onDone === "g_openShells") {
+        delete flags[d.onDone];
+        document.exitPointerLock?.();
+        set({ panel: d.onDone === "g_openShop" ? "shop" : "shells" });
+      }
+      if (d.onDone === "g_job") {
+        delete flags.g_job;
+        if (!get().carry) set({ carry: true, toast: "Кузьма взвалил тебе ящик — отнеси его к лавке Фроси" });
+      }
       if (d.onDone?.startsWith("done_")) set({ hearts: 12, stamina: STAMINA_MAX, toast: "Задание выполнено: здоровье восстановлено" });
       if (d.onDone && /^met[A-Z]/.test(d.onDone) && !get().flags[d.onDone]) set({ card: { title: d.npcName, icon: d.npcId } });
       set({ dialogue: null, cinBar: false, flags, quest });
@@ -252,6 +271,7 @@ export const refs = {
   collectedSeeds: new Set<string>(),
   gnawed: new Set<string>(),
   dialogueCam: 0, // 0 hero, 1 npc
+  camSnap: false, // камера переставляется без сглаживания
   threatClosest: null as null | { angle: number; dist: number },
   objective: { x: 0, z: -92 },
   time: 0,

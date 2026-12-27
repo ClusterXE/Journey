@@ -3,6 +3,7 @@ import { rail } from "./gorge";
 // Столкновения на поверхности и в гротах.
 import { TREES, ROCKS, LOGS, STUMP, PROPS, NPC_SPOTS, WORLD, groundHeight, clamp } from "./world";
 import { caveWalkable } from "./cave";
+import { CAVE_SOLIDS } from "./grotto/layout";
 import { ARCH_W } from "./Foliage";
 import { rockReady, rockTop } from "./climb";
 import { WALL } from "./trails";
@@ -169,6 +170,11 @@ export function cameraFreeFraction(tx: number, ty: number, tz: number, cx: numbe
 }
 
 export function collideCave(p: Body, nx: number, nz: number, blocked: boolean) {
+  // постройки и жители гротов
+  for (const c of CAVE_SOLIDS) {
+    const dx = nx - c.x, dz = nz - c.z, d = Math.hypot(dx, dz), min = c.r + 0.28;
+    if (d < min && d > 1e-4) { nx = c.x + (dx / d) * min; nz = c.z + (dz / d) * min; }
+  }
   // скольжение вдоль неровной стены: пробуем повернуть шаг
   if (!caveWalkable(nx, nz, 0.45)) {
     const dx = nx - p.x, dz = nz - p.z;

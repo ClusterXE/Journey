@@ -1,3 +1,4 @@
+import { pom } from "./gfx/pom";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
@@ -27,7 +28,7 @@ function Edge({ geo, n, off, spread, size, seed, color }: { geo: THREE.BufferGeo
   }, [geo, n, off, spread, size, seed]);
   return (
     <instancedMesh ref={ref} args={[geo, undefined, n]} castShadow={!!color} receiveShadow>
-      <meshStandardMaterial key={color ?? "v"} color={color ?? "#ffffff"} vertexColors={!color} side={THREE.DoubleSide} roughness={0.9} flatShading={!!color} />
+      <meshStandardMaterial key={color ?? "v"} {...(color === "#6d7276" ? pom("rock", { scale: 0.8, depth: 0.1 }) : {})} color={color ?? "#ffffff"} vertexColors={!color} side={THREE.DoubleSide} roughness={0.9} flatShading={!!color} />
     </instancedMesh>
   );
 }
@@ -63,7 +64,7 @@ export function Gorge() {
       <Edge geo={g.moss} n={120} off={HALF + 1.2} spread={4} size={1.2} seed={6} color="#4f7a34" />
       {/* вход: лиановая арка и водопады по бокам */}
       <group position={[0, baseY(-66), -66]}>
-        <mesh><torusGeometry args={[6.4, 1.3, 8, 32, Math.PI]} /><meshStandardMaterial color="#38452f" roughness={1} flatShading /></mesh>
+        <mesh><torusGeometry args={[6.4, 1.3, 8, 32, Math.PI]} /><meshStandardMaterial {...pom("rock", { scale: 0.7, depth: 0.12 })} color="#38452f" roughness={1} flatShading /></mesh>
         {Array.from({ length: 22 }, (_, i) => {
           const a = 0.35 + (i / 22) * 2.45;
           return <mesh key={i} position={[Math.cos(a) * 5.4, Math.sin(a) * 5.4 - 0.6 - (i % 3) * 0.4, 0.3]} rotation={[0, i, 0]}><coneGeometry args={[0.35, 1.6, 4]} /><meshStandardMaterial color="#4f7a32" /></mesh>;
@@ -79,9 +80,9 @@ export function Gorge() {
       <mesh position={[cx(midZ), baseY(midZ) - 1.7, midZ]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[HALF * 3, CHASM.from - CHASM.to]} /><meshStandardMaterial color="#2f6f86" transparent opacity={0.85} roughness={0.05} metalness={0.4} />
       </mesh>
-      {STONES.map(([x, z], i) => <mesh key={i} position={[x, baseY(z) - 1.25, z]} castShadow receiveShadow><cylinderGeometry args={[1.15, 0.8, 2.5, 9]} /><meshStandardMaterial color="#7b8287" flatShading /></mesh>)}
+      {STONES.map(([x, z], i) => <mesh key={i} position={[x, baseY(z) - 1.25, z]} castShadow receiveShadow><cylinderGeometry args={[1.15, 0.8, 2.5, 9]} /><meshStandardMaterial {...pom("rock", { scale: 0.7, depth: 0.12 })} color="#7b8287" flatShading /></mesh>)}
       <mesh geometry={g.cap} position={[SHROOM[0], groundHeight(...SHROOM), SHROOM[1]]} scale={[2.8, 2, 2.8]}><meshStandardMaterial vertexColors side={THREE.DoubleSide} /></mesh>
-      <mesh position={[LEDGE.x, groundHeight(LEDGE.x, LEDGE.z) + LEDGE.h - 0.25, LEDGE.z]} castShadow><cylinderGeometry args={[LEDGE.r, 0.7, 0.5, 10]} /><meshStandardMaterial color="#6d7276" flatShading /></mesh>
+      <mesh position={[LEDGE.x, groundHeight(LEDGE.x, LEDGE.z) + LEDGE.h - 0.25, LEDGE.z]} castShadow><cylinderGeometry args={[LEDGE.r, 0.7, 0.5, 10]} /><meshStandardMaterial {...pom("rock", { scale: 0.7, depth: 0.12 })} color="#6d7276" flatShading /></mesh>
       {CAIRNS.map(([x, z, lift], i) => (
         <group key={i} position={[x, groundHeight(x, z) + lift, z]}>
           {[0.45, 0.33, 0.23].map((r, k) => <mesh key={r} position={[0, 0.2 + k * 0.38, 0]} scale={[1, 0.6, 1]} castShadow><icosahedronGeometry args={[r, 1]} /><meshStandardMaterial color="#b9c0b4" emissive="#6fd8ff" emissiveIntensity={flags[`cairn${i}`] ? 0.8 : 0} flatShading /></mesh>)}
@@ -91,7 +92,7 @@ export function Gorge() {
       <group ref={gate}>
         {Array.from({ length: 9 }, (_, i) => {
           const x = cx(GATE_Z) - HALF + i * (HALF / 4);
-          return <mesh key={i} position={[x, baseY(GATE_Z) + 1.8, GATE_Z - 0.4]} rotation={[0, 0, Math.sin(i * 3) * 0.25]} castShadow><cylinderGeometry args={[0.25, 0.55, 4.5, 7]} /><meshStandardMaterial color="#5b4330" /></mesh>;
+          return <mesh key={i} position={[x, baseY(GATE_Z) + 1.8, GATE_Z - 0.4]} rotation={[0, 0, Math.sin(i * 3) * 0.25]} castShadow><cylinderGeometry args={[0.25, 0.55, 4.5, 7]} /><meshStandardMaterial {...pom("wood", { scale: 1.1, depth: 0.07 })} color="#5b4330" /></mesh>;
         })}
       </group>
       {LEAVES.map(([x, z], i) => (

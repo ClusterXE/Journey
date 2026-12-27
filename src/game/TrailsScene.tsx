@@ -1,3 +1,4 @@
+import { pom } from "./gfx/pom";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
@@ -80,8 +81,8 @@ export function Trails({ graphics }: { graphics: string }) {
       <group ref={lights}>{[0, 1, 2, 3].map((i) => <pointLight key={i} color="#5fffd0" distance={9} intensity={0} />)}</group>
       {SHELVES.map((s, i) => (
         <group key={i} position={[s.x, groundHeight(s.x, s.z), s.z]}>
-          <mesh position={[0, s.h - 0.15, 0]} castShadow receiveShadow><cylinderGeometry args={[s.r, s.r * 0.7, 0.3, 14]} /><meshStandardMaterial color="#9a7448" /></mesh>
-          <mesh position={[0, (s.h - 0.3) / 2, 0]} castShadow><cylinderGeometry args={[0.2, 0.34, Math.max(0.1, s.h - 0.3), 9]} /><meshStandardMaterial color="#5b4330" /></mesh>
+          <mesh position={[0, s.h - 0.15, 0]} castShadow receiveShadow><cylinderGeometry args={[s.r, s.r * 0.7, 0.3, 14]} /><meshStandardMaterial {...pom("wood", { scale: 1.6, depth: 0.04, top: "planks" })} color="#9a7448" /></mesh>
+          <mesh position={[0, (s.h - 0.3) / 2, 0]} castShadow><cylinderGeometry args={[0.2, 0.34, Math.max(0.1, s.h - 0.3), 9]} /><meshStandardMaterial {...pom("wood", { scale: 1.1, depth: 0.07 })} color="#5b4330" /></mesh>
         </group>
       ))}
       {REWARDS.map((r) => !flags[r.id] && (
@@ -91,7 +92,7 @@ export function Trails({ graphics }: { graphics: string }) {
       ))}
       {!flags.root && [0, 1, 2, 3, 4, 5].map((i) => {
         const x = ROOT.ax + ((ROOT.bx - ROOT.ax) * i) / 5, z = ROOT.az + ((ROOT.bz - ROOT.az) * i) / 5;
-        return <mesh key={i} position={[x, groundHeight(x, z) + 1.3, z]} rotation={[Math.sin(i * 4) * 0.3, i, Math.cos(i * 3) * 0.35]} castShadow><cylinderGeometry args={[0.2, 0.5, 3.4, 8]} /><meshStandardMaterial color="#4a3322" /></mesh>;
+        return <mesh key={i} position={[x, groundHeight(x, z) + 1.3, z]} rotation={[Math.sin(i * 4) * 0.3, i, Math.cos(i * 3) * 0.35]} castShadow><cylinderGeometry args={[0.2, 0.5, 3.4, 8]} /><meshStandardMaterial {...pom("wood", { scale: 1.1, depth: 0.07 })} color="#4a3322" /></mesh>;
       })}
       <mesh ref={leaf} visible={false} scale={[1.1, 0.12, 0.8]}><sphereGeometry args={[1, 16, 8]} /><meshStandardMaterial color="#6da03c" /></mesh>
     </group>

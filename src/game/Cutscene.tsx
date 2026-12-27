@@ -1,4 +1,5 @@
 // Лужа с настоящим отражением и проигрыватель пролога.
+import { pom } from "./gfx/pom";
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
@@ -87,7 +88,7 @@ export function Puddle({ graphics }: { graphics: string }) {
         return (
           <mesh key={i} position={[GROTTO.x + Math.cos(a) * r, y + s * 0.2, GROTTO.z + Math.sin(a) * r]} rotation={[i, i * 2, 0]} scale={[s, s * 0.6, s]} castShadow receiveShadow>
             <icosahedronGeometry args={[1, 1]} />
-            <meshStandardMaterial color={i % 3 ? "#7d7a70" : "#635c50"} roughness={0.85} flatShading />
+            <meshStandardMaterial {...pom("rock", { scale: 0.7, depth: 0.12 })} color={i % 3 ? "#7d7a70" : "#635c50"} roughness={0.85} flatShading />
           </mesh>
         );
       })}
