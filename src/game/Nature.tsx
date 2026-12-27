@@ -9,6 +9,8 @@ import { TREE as OLD } from "./blight";
 import { cx as gorgeX } from "./gorge";
 import { photo } from "./gfx/materials";
 import { rng } from "./noise";
+import { foliage, backLight } from "./gfx/foliageLight";
+import { day } from "./DaySky";
 import { refs } from "./store";
 import { registerRock } from "./climb";
 
@@ -17,19 +19,6 @@ const NAMES = ["tree", "tree_far", "bush", "rocks_a", "rocks_b", "stump", "debri
 type Name = (typeof NAMES)[number];
 interface Variant { parts: { geo: THREE.BufferGeometry; mat: THREE.Material }[]; h: number; r: number }
 type Place = { x: number; z: number; y: number; ry: number; s: number; w?: number };
-
-/** трава и листья освещаются «сверху» с обеих сторон, иначе изнанка стеблей чёрная */
-const lit = new WeakSet<THREE.Material>();
-function upLit(m: THREE.MeshStandardMaterial) {
-  if (lit.has(m) || /tree|searsia/.test(m.name)) return;
-  lit.add(m);
-  if (m.name.includes("grass_medium_01")) m.color.setRGB(2.1, 2.5, 1.6);
-  m.onBeforeCompile = function (sh, renderer) {
-    THREE.MeshStandardMaterial.prototype.onBeforeCompile.call(this, sh, renderer); // сохраняем DDGI
-    sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(mix((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, normal * faceDirection, 0.25));");
-  };
-  m.customProgramCacheKey = () => "plant-uplit";
-}
 
 /** каждый узел модели становится вариантом с опорой в начале координат */
 function variants(root: THREE.Object3D): Variant[] {
@@ -46,7 +35,10 @@ function variants(root: THREE.Object3D): Variant[] {
       if (mat.alphaTest > 0) {
         mat.userData.plant = true;
         mat.alphaTest = 0.18; // тонкие стебли не пропадают вдали
-        upLit(mat);
+        foliage(mat, !/tree|searsia/.test(mat.name));
+      }
+      for (const t of [mat.map, mat.normalMap]) if (t) t.anisotropy = 8;
+      if (mat.alphaTest > 0) {
       }
       parts.push({ geo, mat });
     });
@@ -141,6 +133,13 @@ export function Nature({ graphics }: { graphics: string }) {
         photo[key].value = t;
         if (photo.uPhMud.value && photo.uPhLeaf.value) photo.uPhOn.value = 1;
       });
+    for (const [key, file] of [["uPhMudNR", "mud_nr"], ["uPhLeafNR", "leaves_nr"]] as const)
+      tex.load(`./assets/${file}.webp`, (t) => {
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.anisotropy = 8;
+        photo[key].value = t;
+        if (photo.uPhMudNR.value && photo.uPhLeafNR.value) photo.uPhNR.value = 1;
+      });
     return () => { alive = false; };
   }, []);
 
@@ -206,6 +205,7 @@ export function Nature({ graphics }: { graphics: string }) {
     });
   }, [lib, places]);
 
+  useFrame(() => backLight.uBackColor.value.copy(day.color).multiplyScalar(refs.player.underground ? 0 : day.light));
   if (!lib || !places) return null;
   const sh = graphics === "high" || graphics === "ultra";
   return (

@@ -24,6 +24,12 @@ const FilmicShader = {
     }
     void main(){
       vec3 c = max(texture2D(tDiffuse, vUv).rgb, 0.0);
+      // адаптивная резкость: усиливаем мелкие детали, не давая ореолов
+      vec2 px = 1.0 / vec2(textureSize(tDiffuse, 0));
+      vec3 n = texture2D(tDiffuse, vUv + vec2(0.0, px.y)).rgb, s = texture2D(tDiffuse, vUv - vec2(0.0, px.y)).rgb;
+      vec3 e = texture2D(tDiffuse, vUv + vec2(px.x, 0.0)).rgb, w = texture2D(tDiffuse, vUv - vec2(px.x, 0.0)).rgb;
+      vec3 lo = min(c, min(min(n, s), min(e, w))), hi = max(c, max(max(n, s), max(e, w)));
+      c = clamp(c + (c * 4.0 - n - s - e - w) * 0.16, max(lo, 0.0), max(hi, 0.0));
       vec2 d = vUv - 0.5;
       // в HDR: экспозиция, виньетка объектива и мягкий контраст вокруг среднего серого
       c *= uExposure * (1.0 - dot(d, d) * 0.6);
@@ -31,7 +37,7 @@ const FilmicShader = {
       c = aces(c);
       c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
       float l = dot(c, vec3(0.299, 0.587, 0.114));
-      c = mix(vec3(l), c, 1.1);                                    // насыщенность, которую «съедает» ACES
+      c = mix(vec3(l), c, 1.1 + 0.14 * (1.0 - smoothstep(0.0, 0.5, max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b))))); // блёклые цвета поднимаем сильнее                                    // насыщенность, которую «съедает» ACES
       vec3 warm = mix(vec3(0.028, 0.012, -0.015), vec3(0.035, 0.01, -0.018), uCave);
       c += mix(vec3(-0.012, 0.0, 0.022), warm, smoothstep(0.1, 0.8, l)); // холодные тени, тёплый свет
       c += (fract(sin(dot(vUv * 913.0 + fract(uTime), vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 190.0;

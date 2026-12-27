@@ -82,12 +82,23 @@ vec2 rjCell(vec2 p){
 `;
 
 /** фототекстуры лесной подстилки и грязи (подгружаются в Nature) */
-export const photo = { uPhMud: { value: null as THREE.Texture | null }, uPhLeaf: { value: null as THREE.Texture | null }, uPhOn: { value: 0 } };
+export const photo = { uPhMud: { value: null as THREE.Texture | null }, uPhLeaf: { value: null as THREE.Texture | null }, uPhOn: { value: 0 },
+  uPhMudNR: { value: null as THREE.Texture | null }, uPhLeafNR: { value: null as THREE.Texture | null }, uPhNR: { value: 0 } };
 
 export function terrainMaterial(bump: boolean) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, photo);
+    // фотонормали и шероховатость подстилки (подставляются перед расчётом света)
+    sh.fragmentShader = "uniform sampler2D uPhMudNR, uPhLeafNR; uniform float uPhNR;\n" + sh.fragmentShader.replace("#include <lights_physical_fragment>", `
+      {
+        float mudK = smoothstep(0.4, 0.6, texture2D(uPhLeafNR, vXZ * 0.031).b);
+        vec3 nr = mix(texture2D(uPhLeafNR, vXZ * 0.23).rgb, texture2D(uPhMudNR, vXZ * 0.19).rgb, mudK);
+        vec2 n = (nr.xy * 2.0 - 1.0) * uPhNR * (1.0 - smoothstep(18.0, 40.0, length(vViewPosition)));
+        normal = normalize(normal + (viewMatrix * vec4(n.x, 0.0, -n.y, 0.0)).xyz * 0.7);
+        roughnessFactor = mix(roughnessFactor, roughnessFactor * (0.45 + nr.b * 0.75), uPhNR);
+      }
+      #include <lights_physical_fragment>`);
     sh.uniforms.uDetail = { value: detailTexture() };
     for (const [k, v] of Object.entries(GROUND_PALETTE)) sh.uniforms[`c_${k}`] = { value: v };
     sh.vertexShader =
@@ -129,7 +140,7 @@ export function terrainMaterial(bump: boolean) {
             vec2 peb = rjCell(vXZ * 4.0), crumb = rjCell(vXZ * 13.0);
             float stone = smoothstep(0.42, 0.2, peb.x) * step(0.62, peb.y) * (b.y + b.w + b.z * 0.5) * near;
             diffuseColor.rgb = mix(diffuseColor.rgb, c_rock * (0.6 + peb.y), stone);
-            diffuseColor.rgb *= 1.0 + (crumb.y - 0.5) * 0.35 * near;
+            diffuseColor.rgb *= 1.0 + (crumb.y - 0.5) * 0.16 * near;
             float moss = smoothstep(0.5, 0.75, texture2D(uDetail, vXZ * 0.11).g) * (b.y * 0.6 + b.z);
             diffuseColor.rgb = mix(diffuseColor.rgb, c_grass * (0.7 + crumb.y * 0.6), moss * 0.7);
             float blades = texture2D(uDetail, vec2(vXZ.x * 2.6, vXZ.y * 0.7)).r;
