@@ -7,6 +7,8 @@ import { CHAMBERS, caveFloor } from "../cave";
 import { SPOTS } from "./layout";
 import { earn } from "./logic";
 import { hunt } from "./hunt";
+import { Actions, Variety } from "./Actions";
+import { TunnelLife } from "./TunnelLife";
 import { surfaceNets } from "../gfx/surfaceNets";
 import { pom } from "../gfx/pom";
 import { createRatRig, defaultInput, PALETTES, type Emote } from "../models/ratRig";
@@ -42,7 +44,13 @@ function buildBurrows() {
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(net.positions, 3));
   g.setAttribute("normal", new THREE.BufferAttribute(net.normals, 3));
-  g.setIndex(net.indices);
+  const P = net.positions, keep: number[] = [];
+  for (let i = 0; i < net.indices.length; i += 3) {
+    const [a, b, c] = net.indices.slice(i, i + 3);
+    const x = (P[a * 3] + P[b * 3] + P[c * 3]) / 3, z = (P[a * 3 + 2] + P[b * 3 + 2] + P[c * 3 + 2]) / 3;
+    if (!HOLES.some((h) => Math.hypot(x - h.x, z - h.z) < 2.6 && (x - h.x) * h.dx + (z - h.z) * h.dz < 0.1)) keep.push(a, b, c);
+  }
+  g.setIndex(keep);
   return g;
 }
 
@@ -50,6 +58,7 @@ function buildBurrows() {
 function Crawler() {
   const light = useRef<THREE.PointLight>(null), geo = useRef<THREE.Mesh>(null);
   const near = useRef<{ hole?: string; nook?: number }>({});
+  const flame = useRef<THREE.Group>(null);
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       if (e.code !== "KeyE" || e.repeat || !refs.player.crawl || climbIn.t >= 0 || useGame.getState().menu !== null) return;
@@ -68,32 +77,47 @@ function Crawler() {
   useFrame(({ camera }, raw) => {
     const p = refs.player, s = useGame.getState(), dt = Math.min(raw, 0.05);
     if (s.phase !== "playing") { p.crawl = false; climbIn.t = -1; }
-    if (light.current) light.current.intensity = p.crawl ? 5 : 0;
-    if (!p.crawl) return;
+    if (geo.current) geo.current.visible = p.crawl;
+    // пещера видна из лаза только у самого отверстия
+    refs.caveHidden = p.crawl && climbIn.t < 0 && !HOLES.some((h) => Math.hypot(p.x - h.x, p.z - h.z) < 2.2);
+    if (light.current) light.current.intensity = p.crawl ? 5 + Math.sin(performance.now() * 0.02) * 0.7 : 0;
+    if (flame.current) flame.current.visible = p.crawl && climbIn.t < 0;
+    if (!p.crawl) { p.tilt = p.actT > 0 || p.swim ? p.tilt : 0; return; }
     if (geo.current && !geo.current.userData.built) { geo.current.geometry = buildBurrows(); geo.current.userData.built = true; }
     if (climbIn.t >= 0) {
-      const h = climbIn.hole, f = holeFloor(h), t = (climbIn.t += dt);
-      const u = Math.min(1, t / 1.1), v = climbIn.out ? 1 - u : u;
-      if (climbIn.out && t - dt <= 0) { p.yaw = Math.atan2(-h.dx, -h.dz); refs.cam.yaw = p.yaw; }
-      else if (!climbIn.out) p.yaw = Math.atan2(h.dx, h.dz);
-      // прыжок к краю, потом подтянуться и втиснуться
-      const hop = Math.min(1, v / 0.45), pull = Math.max(0, (v - 0.45) / 0.55);
-      p.x = f.x + (h.x - f.x) * (hop * 0.5 + pull * 0.5);
-      p.z = f.z + (h.z - f.z) * (hop * 0.5 + pull * 0.5);
-      p.y = caveFloor(f.x, f.z) + (inHoleY(h) - caveFloor(f.x, f.z)) * Math.sin((hop * Math.PI) / 2);
-      p.grounded = pull > 0.2; p.sneaking = pull > 0.2;
-      camera.position.set(f.x - h.dx * 2.6 - h.dz, caveFloor(f.x, f.z) + 2, f.z - h.dz * 2.6 + h.dx);
+      const h = climbIn.hole, f = holeFloor(h), t = (climbIn.t += dt), floor = caveFloor(f.x, f.z), ledge = CRAWL_Y;
+      const ex = h.x - h.dx * 0.75, ez = h.z - h.dz * 0.75; // перед самым краем
+      const ss = (a: number, b: number) => THREE.MathUtils.smoothstep(t, a, b);
+      if (!climbIn.out) {
+        const jump = ss(0.25, 0.6), pull = ss(1.15, 1.8);
+        p.yaw = Math.atan2(h.dx, h.dz);
+        p.x = f.x + (ex - f.x) * jump + (h.x + h.dx * 0.5 - ex) * pull;
+        p.z = f.z + (ez - f.z) * jump + (h.z + h.dz * 0.5 - ez) * pull;
+        // присесть → прыгнуть → повиснуть на лапах под краем → подтянуться
+        p.y = floor + (ledge - 0.75 - floor) * jump + 0.75 * ss(1.15, 1.55) + Math.sin(t * 14) * 0.02 * jump * (1 - pull);
+        p.tilt = -1.15 * jump * (1 - ss(1.35, 1.8));
+        p.sink = t < 0.25 ? Math.sin((t / 0.25) * Math.PI) * 0.15 : 0;
+        p.grounded = t < 0.3 || pull > 0.7;
+      } else {
+        const go = ss(0, 0.5), drop = ss(0.45, 0.95);
+        p.yaw = Math.atan2(-h.dx, -h.dz);
+        p.x = h.x + (f.x - h.x) * (go * 0.4 + drop * 0.6);
+        p.z = h.z + (f.z - h.z) * (go * 0.4 + drop * 0.6);
+        p.y = ledge + (floor - ledge) * drop * drop + Math.sin(drop * Math.PI) * 0.35;
+        p.tilt = Math.sin(drop * Math.PI) * 0.5;
+        p.grounded = drop === 0 || drop === 1;
+      }
+      p.sneaking = false;
+      camera.position.set(f.x - h.dx * 1.4 - h.dz * 0.9, floor + 1.8, f.z - h.dz * 1.4 + h.dx * 0.9);
       camera.lookAt(p.x, p.y + 0.4, p.z);
-      if (u < 1) return;
-      climbIn.t = -1;
-      if (climbIn.out) { p.crawl = false; p.sneaking = false; p.grounded = true; refs.camSnap = true; return; }
-      p.x = h.x; p.z = h.z; p.y = CRAWL_Y; p.grounded = true;
-      // смотрим вдоль хода
-      let best = 0;
-      for (let a = 0; a < 6.28; a += 0.2) if (crawlPlan(p.x + Math.sin(a) * 2.2, p.z + Math.cos(a) * 2.2).d < -0.2) { best = a; break; }
-      p.yaw = refs.cam.yaw = best;
+      if (t < (climbIn.out ? 1 : 1.85)) return;
+      climbIn.t = -1; p.tilt = p.sink = 0;
+      if (climbIn.out) { p.crawl = false; p.grounded = true; refs.camSnap = true; return; }
+      p.y = CRAWL_Y; p.grounded = true;
+      refs.cam.yaw = p.yaw;
+      p.actT = 0.9; p.act = "strike"; // чиркает спичкой
     }
-    const k = refs.keys, menu = s.menu !== null;
+    const k = refs.keys, menu = s.menu !== null || !!s.dialogue || p.actT > 0;
     const fwd = menu ? 0 : (k["keyw"] || k["arrowup"] ? 1 : 0) - (k["keys"] || k["arrowdown"] ? 1 : 0);
     const turn = menu ? 0 : (k["keya"] || k["arrowleft"] ? 1 : 0) - (k["keyd"] || k["arrowright"] ? 1 : 0);
     refs.cam.yaw += turn * 2.4 * dt;
@@ -106,7 +130,14 @@ function Crawler() {
     while (back < 2.3 && crawlPlan(p.x - sx * (back + 0.1), p.z - sz * (back + 0.1)).d < -0.2) back += 0.1;
     camera.position.set(p.x - sx * back, CRAWL_Y + 1.4, p.z - sz * back);
     camera.lookAt(p.x + sx * 0.8, CRAWL_Y + 0.35, p.z + sz * 0.8);
-    light.current?.position.set(p.x + sx * 0.4, CRAWL_Y + 1.1, p.z + sz * 0.4);
+    const hx = p.x + sx * 0.35 - sz * 0.22, hz = p.z + sz * 0.35 + sx * 0.22;
+    flame.current?.position.set(hx, CRAWL_Y + 0.35, hz);
+    flame.current?.children[1].scale.setScalar(p.act === "strike" && p.actT > 0 ? Math.max(0.05, 1 - p.actT) : 0.85 + Math.random() * 0.3);
+    light.current?.position.set(hx, CRAWL_Y + 0.95, hz);
+    if (s.dialogue) { // в лазу камера сама смотрит на гостя
+      camera.position.set(p.x - sx * 1.4, CRAWL_Y + 1.35, p.z - sz * 1.4);
+      camera.lookAt(p.x + sx * 1.2, CRAWL_Y + 0.6, p.z + sz * 1.2);
+    }
     const hole = HOLES.find((h) => Math.hypot(p.x - h.x, p.z - h.z) < 1);
     const nook = NOOKS.findIndex((n, i) => !s.flags[`nook${i}`] && Math.hypot(p.x - n.at[0], p.z - n.at[1]) < 1.1);
     near.current = { hole: hole?.id, nook: nook < 0 ? undefined : nook };
@@ -115,10 +146,14 @@ function Crawler() {
   });
   return (
     <group>
-      <pointLight ref={light} color="#ffd9a0" distance={9} intensity={0} />
-      <mesh ref={geo} frustumCulled={false} userData={{ noAO: true }}>
+      <pointLight ref={light} color="#ffb35c" distance={8} intensity={0} />
+      <group ref={flame} visible={false}>
+        <mesh position={[0, -0.14, 0]}><cylinderGeometry args={[0.018, 0.018, 0.3, 6]} /><meshStandardMaterial color="#c9a46a" /></mesh>
+        <group><mesh position={[0, 0.08, 0]}><coneGeometry args={[0.055, 0.17, 8]} /><meshBasicMaterial color="#ffc247" /></mesh></group>
+      </group>
+      <mesh ref={geo} visible={false} frustumCulled={false} userData={{ noAO: true }}>
         <bufferGeometry />
-        <meshStandardMaterial {...pom("soil", { scale: 0.9, depth: 0.08 })} color="#8a6444" roughness={1} side={THREE.DoubleSide} emissive="#2a1a0e" emissiveIntensity={0.35} />
+        <meshStandardMaterial {...pom("soil", { scale: 0.9, depth: 0.08 })} color="#8a6444" roughness={1} side={THREE.DoubleSide} emissive="#2a1a0e" emissiveIntensity={0.12} />
       </mesh>
       {NOOKS.map((n, i) => (
         <group key={i} position={[n.at[0], CRAWL_Y, n.at[1]]}>
@@ -234,12 +269,14 @@ export function Depths() {
     <group>
       <Crawler />
       <Halls />
+      <Actions />
+      <TunnelLife />
+      <Variety />
       {FOLK.map((f) => <Resident key={f.id} f={f} />)}
       {HOLES.map((h) => (
-        <group key={h.id} position={[h.x - h.dx * 0.15, inHoleY(h), h.z - h.dz * 0.15]} rotation={[0, Math.atan2(-h.dx, -h.dz), 0]}>
-          <mesh position={[0, 0.3, 0]}><circleGeometry args={[0.65, 18]} /><meshBasicMaterial color="#070403" side={THREE.DoubleSide} /></mesh>
-          <mesh position={[0, 0.3, 0.05]}><torusGeometry args={[0.7, 0.16, 7, 20]} /><meshStandardMaterial {...pom("wood", { scale: 1.2, depth: 0.06 })} color="#7a5634" emissive="#ffb45a" emissiveIntensity={0.18} /></mesh>
-          {[-0.4, -0.75, -1.1].map((y, i) => <mesh key={y} position={[i % 2 ? 0.25 : -0.2, y, 0.1]} rotation={[0, 0, 1.45]}><cylinderGeometry args={[0.07, 0.09, 0.6, 6]} /><meshStandardMaterial color="#6b4a30" /></mesh>)}
+        <group key={h.id} position={[h.x - h.dx * 0.15, inHoleY() + 0.6, h.z - h.dz * 0.15]} rotation={[0, Math.atan2(-h.dx, -h.dz), 0]}>
+          <mesh position={[0, 0.3, 0.05]}><torusGeometry args={[1.02, 0.17, 8, 24]} /><meshStandardMaterial {...pom("wood", { scale: 1.2, depth: 0.06 })} color="#7a5634" emissive="#ffb45a" emissiveIntensity={0.18} /></mesh>
+          {[-0.85, -1.2, -1.55].map((y, i) => <mesh key={y} position={[i % 2 ? 0.25 : -0.2, y, 0.1]} rotation={[0, 0, 1.45]}><cylinderGeometry args={[0.07, 0.09, 0.6, 6]} /><meshStandardMaterial color="#6b4a30" /></mesh>)}
         </group>
       ))}
     </group>

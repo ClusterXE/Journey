@@ -1,5 +1,5 @@
 import { HOLES, holeFloor, useHole } from "./burrows";
-import { hunt } from "./hunt";
+import { hunt, fishing } from "./hunt";
 import { CHAMBERS } from "../cave";
 // Жизнь в гротах: разговоры, лавка, подработки и азартные игры.
 import { NPC_SPOTS } from "../world";
@@ -27,6 +27,8 @@ export function resetGrotto() {
 export interface ShopItem { id: string; name: string; desc: string; price: number; once?: boolean }
 
 export const SHOP_ITEMS: ShopItem[] = [
+  { id: "g_matches", name: "Коробок спичек", desc: "Без огня в лазы не сунешься", price: 6, once: true },
+  { id: "g_rod", name: "Простенькая удочка", desc: "Ивовый прут и паутинка: весь улов — твой", price: 10, once: true },
   { id: "brew", name: "Ягодный взвар", desc: "Восстанавливает три сердца", price: 8 },
   { id: "bar", name: "Ореховая плитка", desc: "Полностью возвращает силы", price: 4 },
   { id: "g_boots", name: "Мшистые обмотки", desc: "Шаг тише: хищники замечают на треть медленнее", price: 35, once: true },
@@ -180,7 +182,7 @@ export function grottoSpots(): GrottoSpot[] {
   BEDS.forEach((b, i) => {
     if (grotto.beds[i] <= refs.time) out.push({ id: `bed${i}`, ...b, r: 1.5, label: "Срезать гриб" });
   });
-  for (const h of HOLES) out.push({ id: `hole_${h.id}`, ...holeFloor(h), r: 2.3, label: "Залезть в лаз" });
+  for (const h of HOLES) out.push({ id: `hole_${h.id}`, ...holeFloor(h), r: 2.3, label: st.flags.g_matches ? "Залезть в лаз" : "Тьма внутри: нужны спички" });
   const hall = (id: string) => CHAMBERS.find((c) => c.id === id)!;
   out.push({ id: "bath", x: hall("pools").x, z: hall("pools").z, r: 2.4, label: "Искупаться" });
   out.push({ id: "hunt", x: hall("glow").x, z: hall("glow").z, r: 2.4, label: "Ловить светлячков" });
@@ -191,7 +193,7 @@ export function grottoSpots(): GrottoSpot[] {
 export function grottoInteract(id: string) {
   const st = useGame.getState();
   if (id.startsWith("hole_")) return useHole(id.slice(5), false);
-  if (id === "bath") { st.set({ hearts: 12, stamina: STAMINA_MAX, toast: "Тёплая вода смыла усталость" }); playQuest(); return; }
+  if (id === "bath") { Object.assign(refs.player, { x: CHAMBERS.find((c) => c.id === "pools")!.x, z: CHAMBERS.find((c) => c.id === "pools")!.z, act: "bathe", actT: 5 }); st.set({ hearts: 12, stamina: STAMINA_MAX, toast: "Тёплая вода смыла усталость" }); playQuest(); return; }
   if (id === "hunt") { hunt.left = 45; hunt.got = 0; st.set({ toast: "45 секунд! Лови светлячков" }); return; }
   if (id === "echo") { st.set({ flags: { ...st.flags, g_echo: true }, mini: true }); return; }
   if (id === "shop") {
@@ -200,7 +202,18 @@ export function grottoInteract(id: string) {
       earn(10, "Ящик доставлен");
       playQuest();
     } else openPanel("shop");
-  } else if (id === "fish") openPanel("fishing");
+  } else if (id === "fish") {
+    fishing.borrowed = false;
+    if (st.flags.g_rod) return openPanel("fishing");
+    Object.assign(NPC_SPOTS, { g_nalim: { x: SPOTS.g_nalim.x, z: SPOTS.g_nalim.z } });
+    st.startDialogue({ npcId: "g_nalim", npcName: TALKERS.g_nalim.name, npcColor: TALKERS.g_nalim.color, index: 0, lines: [
+      npc("Рыбачить без удочки? Лапой, что ли? Могу одолжить свою. Только улов — мой. Весь."),
+      { speaker: "hero", text: "…", emote: "think", choices: [
+        ["Давай. Рыба твоя, а я хоть научусь.", "Вот это разговор. Подсекай, когда поплавок в зелёном.", "g_borrow"],
+        ["Нет уж, куплю свою.", "Хозяйское дело. У Фроси есть простенькие."],
+      ] },
+    ] });
+  }
   else if (id === "crate") {
     st.set({ carry: true, toast: "Ящик на спине. Неси к лавке на Подземном торге" });
     playPickup();
@@ -208,6 +221,7 @@ export function grottoInteract(id: string) {
     if (refs.time < grotto.restAt) st.set({ toast: "Ты уже отдохнул. Дай огню разгореться" });
     else {
       grotto.restAt = refs.time + REST_COOLDOWN;
+      refs.player.act = "rest"; refs.player.actT = 4.5;
       st.set({ hearts: 12, stamina: STAMINA_MAX, toast: "Тепло, треск веток… Здоровье и силы восстановлены" });
       playQuest();
     }
@@ -232,3 +246,10 @@ export function openPanel(panel: Panel) {
   for (const k of Object.keys(refs.keys)) refs.keys[k] = false;
   useGame.getState().set({ panel, prompt: null });
 }
+
+// согласился одолжить удочку — после разговора сразу к воде
+useGame.subscribe((s, prev) => {
+  if (prev.dialogue?.onDone !== "g_borrow" || s.dialogue) return;
+  fishing.borrowed = true;
+  queueMicrotask(() => openPanel("fishing"));
+});

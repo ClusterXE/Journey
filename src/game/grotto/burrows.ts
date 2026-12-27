@@ -1,9 +1,9 @@
 // Лазы в стенах: сеть тесных ходов с нычками, куда помещается только Пип
-import { CHAMBERS, cavePlan, caveFloor } from "../cave";
+import { CHAMBERS, cavePlan, BORES, BORE_Y } from "../cave";
 import { refs, useGame } from "../store";
 import { playJump } from "../audio";
 
-export const CRAWL_Y = -30;
+export const CRAWL_Y = BORE_Y - 0.9; // пол лаза — на уровне отверстий в стенах
 type P = [number, number];
 export const NOOKS: { name: string; at: P }[] = [
   { name: "Мышиная библиотека", at: [-22, 40] }, { name: "Сонная ниша", at: [2, 45] },
@@ -36,6 +36,8 @@ export const HOLES: Hole[] = HOLE_IDS.map((id) => {
   return { id, x: c.x + Math.cos(a0) * c.r, z: c.z + Math.sin(a0) * c.r, dx: Math.cos(a0), dz: Math.sin(a0), name: c.name };
 });
 
+BORES.push(...HOLES);
+
 const node = (v: string | number): P => (typeof v === "number" ? NOOKS[v].at : [HOLES.find((h) => h.id === v)!.x, HOLES.find((h) => h.id === v)!.z]);
 export const SEGMENTS = LINKS.map(([a, b]) => [node(a), node(b)] as const);
 
@@ -55,16 +57,19 @@ export function crawlPlan(x: number, z: number) {
   return { d, h };
 }
 
-/** текущая анимация «подпрыгнуть, ухватиться, залезть» */
+/** залезание: прыжок, захват края, подтягивание */
 export const climbIn = { t: -1, hole: HOLES[0], out: false };
 export const holeFloor = (h: Hole) => ({ x: h.x - h.dx * 1.1, z: h.z - h.dz * 1.1 });
+export const hasMatches = () => !!useGame.getState().flags.g_matches;
 
 export function useHole(id: string, out: boolean) {
   const hole = HOLES.find((h) => h.id === id)!;
-  if (id === "home" && !refs.gnawed.has("blockage")) return useGame.getState().set({ toast: "Лаз забит ветками. Сначала разгрызи завал у дома" });
+  const st = useGame.getState();
+  if (id === "home" && !refs.gnawed.has("blockage")) return st.set({ toast: "Лаз забит ветками. Сначала разгрызи завал у дома" });
+  if (!out && !hasMatches()) return st.set({ toast: "Внутри кромешная тьма. Без спичек не полезу — их продаёт Фрося в лавке" });
   Object.assign(climbIn, { t: 0, hole, out });
   const p = refs.player;
   p.crawl = true; p.vx = p.vy = p.vz = 0; p.speed = 0;
   playJump();
 }
-export const inHoleY = (h: Hole) => caveFloor(h.x, h.z) + 1.3;
+export const inHoleY = () => CRAWL_Y;

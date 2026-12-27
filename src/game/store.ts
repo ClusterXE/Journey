@@ -13,7 +13,7 @@ export interface DialogueLine {
   speaker: "hero" | "npc";
   text: string;
   emote?: Emote; // жест говорящего
-  choices?: [say: string, reply: string][];
+  choices?: [say: string, reply: string, then?: string][];
   react?: Emote; // реакция слушающего крысёнка
 }
 
@@ -179,7 +179,7 @@ export const useGame = create<GameState>((set, get) => ({
     if (!d || !c) return;
     const lines = [...d.lines];
     lines.splice(d.index, 1, { speaker: "hero", text: c[0], emote: "nod" }, { speaker: "npc", text: c[1], emote: "explain" });
-    set({ dialogue: { ...d, lines } });
+    set({ dialogue: { ...d, lines, onDone: c[2] ?? d.onDone } });
   },
   advanceDialogue: () => {
     const d = get().dialogue;
@@ -230,12 +230,18 @@ export const useGame = create<GameState>((set, get) => ({
 
 // ── Mutable refs для per-frame данных (без ре-рендеров) ──
 export const refs = {
+  caveHidden: false,
   player: {
     x: 0, y: 0, z: 34,
     vx: 0, vy: 0, vz: 0,
     yaw: Math.PI,
     pitch: -0.32,
     crawl: false,
+    act: "" as string, // купание, питьё и другие действия
+    actT: 0,
+    tilt: 0,
+    sink: 0,
+    swim: false,
     doubled: false,
     jumped: false,
     takeoffY: 0,

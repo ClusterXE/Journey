@@ -1,3 +1,4 @@
+import { fishing } from "../game/grotto/hunt";
 // Интерфейс гротов: кошелёк, лавка, рыбалка и напёрстки.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useGame } from "../game/store";
@@ -122,8 +123,11 @@ function Fishing() {
       setState("idle");
       if (off <= WIDTH / 2) {
         const big = off < WIDTH / 6;
+        if (fishing.borrowed) { useGame.getState().set({ toast: "Налим забрал улов себе" }); setMsg("Есть! Налим уже тянет лапу за рыбой."); }
+        else {
         earn(big ? 6 : 4, big ? "Крупный пещерный пескарь" : "Пескарик");
         setMsg(big ? "Вот это рыбина! Фрося даст за неё 6 медяков." : "Есть! 4 медяка.");
+        }
       } else setMsg("Мимо. Рыба ушла.");
     }
   };

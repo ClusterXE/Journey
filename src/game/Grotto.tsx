@@ -23,7 +23,7 @@ function buildCave(voxel: number) {
     for (let i = 0; i < nx; i++) {
       const x = B.x0 + i * voxel;
       const plan = cavePlan(x, z);
-      if (plan.d > 2) {
+      if (plan.d > 4.5) {
         for (let j = 0; j < ny; j++) grid[i + nx * (j + ny * k)] = -1;
         continue;
       }

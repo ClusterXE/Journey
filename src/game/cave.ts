@@ -105,6 +105,18 @@ export function caveFloor(x: number, z: number): number {
   return y;
 }
 
+/** сквозные отверстия лазов в стенах (заполняет grotto/burrows) */
+export const BORES: { x: number; z: number; dx: number; dz: number }[] = [];
+export const BORE_Y = UNDER_Y + 2.1;
+function bore(x: number, y: number, z: number) {
+  let f = 1e9;
+  for (const b of BORES) {
+    const t = Math.max(-1, Math.min(3.4, (x - b.x) * b.dx + (z - b.z) * b.dz));
+    f = Math.min(f, Math.hypot(x - b.x - b.dx * t, y - BORE_Y, z - b.z - b.dz * t) - 1);
+  }
+  return f;
+}
+
 /** 3D SDF пустоты: <0 — воздух */
 export function caveField(x: number, y: number, z: number, d: number, h: number, floor: number): number {
   const hn = h * (0.9 + 0.22 * fbm2(x * 0.23 + 9, z * 0.23));
@@ -118,7 +130,7 @@ export function caveField(x: number, y: number, z: number, d: number, h: number,
   if (rough > 0 && f > -1.2) {
     f += ((noise3(x * 0.9, y * 1.3, z * 0.9) - 0.5) * 0.75 + (noise3(x * 2.6, y * 2.6, z * 2.6) - 0.5) * 0.22) * rough;
   }
-  return f;
+  return Math.min(f, bore(x, y, z));
 }
 
 export function caveSdf(x: number, y: number, z: number): number {

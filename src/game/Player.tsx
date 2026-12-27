@@ -203,7 +203,7 @@ export function Player({ furLevel }: { furLevel: string }) {
     }
     group.current?.scale.setScalar(1);
     const inDialogue = !!st.dialogue;
-    if (st.travel) { // идёт переход: управление отключено
+    if (st.travel || p.actT > 0) { // идёт переход: управление отключено
       for (const key of Object.keys(refs.keys)) refs.keys[key] = false;
       ePressed.current = false; p.biteQueued = false; p.vx = p.vz = 0; p.iframes = Math.max(p.iframes, 3);
     }
@@ -474,6 +474,7 @@ export function Player({ furLevel }: { furLevel: string }) {
           st.startDialogue({ ...dlg, index: 0 });
         } else if (cur.kind === "berry") {
           refs.berryReady[cur.id] = refs.time + 45;
+          p.act = "eat"; p.actT = 1.5;
           playPickup();
           st.set({ hearts: Math.min(12, st.hearts + 1), stamina: Math.min(STAMINA_MAX, st.stamina + 35), toast: "Сочная ежевика! +здоровье и силы" });
         } else if (cur.kind === "drink") {
@@ -482,6 +483,7 @@ export function Player({ furLevel }: { furLevel: string }) {
             st.set({ toast: "Ты уже пил — дай лужице наполниться" });
           } else {
             lastDrink.current = refs.time;
+            p.act = "drink"; p.actT = 2;
             playPickup();
             st.set({
               stamina: STAMINA_MAX,

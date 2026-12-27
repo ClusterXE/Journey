@@ -48,6 +48,7 @@ export function RatModel({ furLevel }: { furLevel: string }) {
       inp.emote = mine ? line.emote ?? "explain" : line.react ?? (g.dialogue.index % 3 === 1 ? "nod" : "idle");
       inp.crouch = g.dialogue.npcId === "beetle" ? 0.65 : 0;
     }
+    if (!staged && p.actT > 0) inp.emote = p.act === "drink" ? "reflect" : p.act === "rest" ? "think" : "wash";
     const rolling = !staged && p.rollT > 0 ? 1 - p.rollT / ROLL_TIME : 0;
     const flipping = !staged && p.flipT > 0 && p.flipT < 1 ? p.flipT : 0;
     const u = flipping || rolling;
@@ -59,8 +60,9 @@ export function RatModel({ furLevel }: { furLevel: string }) {
     const a = e * Math.PI * 2;
     const pivot = rolling ? 0.34 : 0.55;
     const dip = rolling ? Math.sin(Math.PI * u) * 0.08 : 0;
-    roll.current?.rotation.set(a, 0, 0);
-    roll.current?.position.set(0, pivot * (1 - Math.cos(a)) - dip, -pivot * Math.sin(a));
+    const lean = a + p.tilt;
+    roll.current?.rotation.set(lean, 0, 0);
+    roll.current?.position.set(0, pivot * (1 - Math.cos(lean)) - dip - p.sink, -pivot * Math.sin(lean));
   });
 
   return <group ref={roll}><primitive object={rat.rig.group} /></group>;

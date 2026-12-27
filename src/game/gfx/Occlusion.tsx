@@ -54,7 +54,7 @@ export function Occlusion() {
     const prev = scene.onBeforeRender;
     scene.onBeforeRender = (_r, _s, cam) => {
       const g = useGame.getState();
-      const on = cam === camera && g.phase !== "menu";
+      const on = cam === camera && g.phase !== "menu" && !(refs.player.crawl && refs.player.actT <= 0 && refs.caveHidden); // в лазах растворять нечего: иначе видно сквозь стены
       uniforms.uOccOn.value = on ? 1 : 0;
       if (!on) return;
       const p = refs.player;

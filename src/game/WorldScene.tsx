@@ -208,7 +208,7 @@ function Atmosphere({ graphics, surface, cave }: { graphics: string; surface: Re
     const under = st.camera.position.y < -4.5;
     // на поверхности пещеры не рисуются и наоборот
     if (surface.current) surface.current.visible = !under;
-    if (cave.current) cave.current.visible = under;
+    if (cave.current) cave.current.visible = under && !refs.caveHidden;
 
     const x = menu ? 0 : Math.round(p.x), z = menu ? 0 : Math.round(p.z);
     const y = groundHeight(x, z);
