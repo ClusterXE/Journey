@@ -22,6 +22,8 @@ import { Trails } from "./TrailsScene";
 import { Enhance } from "./gfx/Enhance";
 const NIGHT_SKY = new THREE.Color("#3a5aa8"), NIGHT_GROUND = new THREE.Color("#0a1018");
 import { DaySky, day, updateDay } from "./DaySky";
+import { updateClouds } from "./gfx/clouds";
+import { ContactShadow } from "./gfx/ContactShadow";
 import { OldGrove } from "./OldGrove";
 import { Gorge } from "./GorgeScene";
 import { fbm2 } from "./noise";
@@ -194,7 +196,7 @@ function Atmosphere({ graphics, surface, cave }: { graphics: string; surface: Re
   const hemi = useRef<THREE.HemisphereLight>(null);
   const lantern = useRef<THREE.PointLight>(null);
   const size = graphics === "ultra" ? 4096 : graphics === "high" ? 2048 : 1024;
-  const half = graphics === "ultra" ? 34 : 28;
+  const half = graphics === "ultra" ? 28 : 22;
 
   useFrame((st) => {
     const l = sun.current;
@@ -211,6 +213,7 @@ function Atmosphere({ graphics, surface, cave }: { graphics: string; surface: Re
     const y = groundHeight(x, z);
     updateDay(st.clock.elapsedTime);
     l.color.copy(day.color);
+    const overcast = updateClouds(st.clock.elapsedTime, SUN_DIR, under);
     st.gl.toneMappingExposure = 1.05 - (under ? 0 : day.night * 0.25);
     if (hemi.current) {
       hemi.current.color.set("#bcd4ff").lerp(NIGHT_SKY, under ? 0 : day.night);
@@ -220,7 +223,7 @@ function Atmosphere({ graphics, surface, cave }: { graphics: string; surface: Re
     l.target.position.set(x, y, z);
     l.target.updateMatrixWorld();
     l.intensity = under ? 0 : SUN_INTENSITY * day.light;
-    scene.environmentIntensity = under ? 0.05 : 0.8 - day.night * 0.75;
+    scene.environmentIntensity = under ? 0.05 : (0.8 - day.night * 0.75) * (1 - overcast * 0.22);
     scene.backgroundIntensity = under ? 0 : 1;
     const fog = scene.fog as THREE.Fog | null;
     if (fog) {
@@ -228,7 +231,7 @@ function Atmosphere({ graphics, surface, cave }: { graphics: string; surface: Re
       fog.near = under ? 9 : 40;
       fog.far = under ? 60 : 430;
     }
-    if (hemi.current) hemi.current.intensity = under ? 1.15 : 0.4 - day.night * 0.1;
+    if (hemi.current) hemi.current.intensity = under ? 1.15 : (0.4 - day.night * 0.1) * (1 - overcast * 0.15);
     // тёплый «свет грибов» рядом с героем, чтобы в норах всё читалось
     if (lantern.current) {
       const lamp = useGame.getState().flags.g_lamp ? 2.4 : 1;
@@ -240,6 +243,7 @@ function Atmosphere({ graphics, surface, cave }: { graphics: string; surface: Re
   return (
     <>
       <DaySky />
+      <ContactShadow />
       <Enhance graphics={graphics} />
       <fog attach="fog" args={["#8fa6ae", 40, 430]} />
       <hemisphereLight ref={hemi} args={["#bcd4ff", "#5a5232", 0.4]} />
@@ -257,6 +261,7 @@ function Atmosphere({ graphics, surface, cave }: { graphics: string; surface: Re
         shadow-camera-near={1} shadow-camera-far={120}
         shadow-bias={-0.0002}
         shadow-normalBias={0.03}
+        shadow-radius={3}
       />
     </>
   );

@@ -3,11 +3,12 @@ import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { SUN_DIR, FOG_COLOR } from "./gfx/env";
+import { CLOUD_GLSL, cloud as weather } from "./gfx/clouds";
 
 export const DAY_LENGTH = 480; // секунд на сутки
 export const day = { light: 1, night: 0, color: new THREE.Color("#ffe9c8") };
 const u = {
-  uTime: { value: 0 }, uSun: { value: new THREE.Vector3(0, 1, 0) },
+  uCloud: { value: weather }, uTime: { value: 0 }, uSun: { value: new THREE.Vector3(0, 1, 0) },
   uTop: { value: new THREE.Color() }, uHor: { value: FOG_COLOR }, uNight: { value: 0 },
 };
 const C = (h: string) => new THREE.Color(h);
@@ -38,7 +39,8 @@ export function updateDay(seconds: number) {
 
 const vert = `varying vec3 vDir;
 void main(){ vDir = position; gl_Position = (projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0)).xyww; }`;
-const frag = `uniform float uTime, uNight; uniform vec3 uSun, uTop, uHor; varying vec3 vDir;
+const frag = `${CLOUD_GLSL}
+uniform float uTime, uNight; uniform vec3 uSun, uTop, uHor; varying vec3 vDir;
 float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
   return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+1.0), f.x), f.y); }
@@ -52,10 +54,14 @@ void main(){
   vec3 cell = floor(d * 220.0);
   float star = step(0.9975, h(cell.xy + cell.z * 17.0));
   col += star * uNight * y * (0.6 + 0.4 * sin(uTime * 2.0 + cell.x));
-  vec2 p = d.xz / (y + 0.18) * 1.6 + uTime * vec2(0.012, 0.004);
-  float c = smoothstep(0.48, 0.8, fbm(p + fbm(p * 1.7 - uTime * 0.008) * 0.8)) * smoothstep(0.0, 0.18, d.y);
-  vec3 cloud = mix(uHor * 1.25 + vec3(0.12), vec3(0.06, 0.08, 0.14), uNight) * (0.8 + 0.35 * fbm(p * 3.0));
-  col = mix(col, cloud, c * 0.88);
+  // луч из камеры до облачного слоя: те же облака, что отбрасывают тени
+  vec2 q = cameraPosition.xz + d.xz / max(d.y, 0.04) * (120.0 - cameraPosition.y);
+  float c = clDensity(q) * smoothstep(0.02, 0.2, d.y);
+  // толща облака со стороны солнца темнее, тонкий край светится
+  float thick = clDensity(q + uSun.xz * 9.0);
+  vec3 lit = mix(uHor * 1.2 + vec3(0.35), uHor * 0.75, thick) + vec3(1.0, 0.75, 0.45) * pow(s, 8.0) * (1.0 - thick);
+  vec3 cl = mix(lit, vec3(0.05, 0.07, 0.12) * (1.4 - thick), uNight);
+  col = mix(col, cl, c * 0.92);
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
