@@ -235,6 +235,7 @@ export const refs = {
     vx: 0, vy: 0, vz: 0,
     yaw: Math.PI,
     pitch: -0.32,
+    crawl: false,
     doubled: false,
     jumped: false,
     takeoffY: 0,

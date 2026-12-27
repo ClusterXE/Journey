@@ -28,6 +28,9 @@ export const BEDS: { x: number; z: number }[] = [
 
 /** неподвижные жители: где стоят и куда смотрят */
 export const SPOTS = {
+  g_khrap: { x: 57.5, z: 49, yaw: -1.2 }, g_duna: { x: 52, z: 55.5, yaw: 2.4 }, g_bulk: { x: 56, z: 54.5, yaw: -2.2 },
+  g_iskra: { x: 50, z: -27, yaw: 0.9 }, g_gul: { x: -22.5, z: -26, yaw: 1.3 }, g_zyab: { x: -30.5, z: 58, yaw: 1.0 },
+  g_sosul: { x: -26, z: 62, yaw: -2.4 }, g_lapa: { x: 56.5, z: -20.5, yaw: -1.6 },
   g_frosya: { x: 31.6, z: 40.4, yaw: 2.6 },
   g_kuzma: { x: 49.4, z: 17.4, yaw: -1.9 },
   g_sonya: { x: 9.4, z: 14.2, yaw: 0.6 },

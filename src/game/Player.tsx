@@ -194,6 +194,14 @@ export function Player({ furLevel }: { furLevel: string }) {
       if (stage.key !== "cine") refs.cam.yaw = Math.atan2(stage.nx - stage.hx, stage.nz - stage.hz);
       stage.key = null;
     }
+    if (p.crawl) { // ползёт в лазу: движением и камерой управляет grotto/DepthsScene
+      group.current?.position.set(p.x, p.y, p.z);
+      group.current?.rotation.set(0, p.yaw, 0);
+      group.current?.scale.setScalar(0.68); // в тесном ходу крысёнок прижимается
+      ePressed.current = false; p.biteQueued = false;
+      return;
+    }
+    group.current?.scale.setScalar(1);
     const inDialogue = !!st.dialogue;
     if (st.travel) { // идёт переход: управление отключено
       for (const key of Object.keys(refs.keys)) refs.keys[key] = false;

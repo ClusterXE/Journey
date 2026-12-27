@@ -1,3 +1,6 @@
+import { HOLES, holeFloor, useHole } from "./burrows";
+import { hunt } from "./hunt";
+import { CHAMBERS } from "../cave";
 // Жизнь в гротах: разговоры, лавка, подработки и азартные игры.
 import { NPC_SPOTS } from "../world";
 import { refs, useGame, STAMINA_MAX, type DialogueLine, type DialogueState } from "../store";
@@ -63,6 +66,14 @@ const hero = (text: string, emote?: DialogueLine["emote"]): DialogueLine => ({ s
 interface Talker { name: string; color: string; label: string; first: DialogueLine[]; again: DialogueLine[][]; then?: string }
 
 export const TALKERS: Record<GrottoNpcId, Talker> = {
+  g_khrap: { name: "Храп", color: "#a8d8c8", label: "Поговорить: Храп", first: [npc("Ммм… ещё пять минуточек… до весны.")], again: [[npc("Хр-р… репейник… не трогай репейник…")]] },
+  g_duna: { name: "Дуня", color: "#a8d8c8", label: "Поговорить: Дуня", first: [npc("Залезай в воду! Горы никуда не денутся.")], again: [[npc("Вода сегодня как суп. Только без лука.")]] },
+  g_bulk: { name: "Булька", color: "#a8d8c8", label: "Поговорить: Булька", first: [npc("Я тут с осени. Кажется, уже сварился.")], again: [[npc("Пузыри считаешь? Я сбился на тысяче.")]] },
+  g_iskra: { name: "Искра", color: "#a8d8c8", label: "Поговорить: Искра", first: [npc("Поймай всех десять светлячков, пока я досчитаю!")], again: [[npc("Они любят, когда за ними бегают.")]] },
+  g_gul: { name: "Гул", color: "#a8d8c8", label: "Поговорить: Гул", first: [npc("Крикни — и пещера ответит. Повтори за ней!")], again: [[npc("Эхо сегодня в настроении.")]] },
+  g_zyab: { name: "Зяблик", color: "#a8d8c8", label: "Поговорить: Зяблик", first: [npc("Х-холодно… разбуди, когда оттает.")], again: [[npc("З-з-з…")]] },
+  g_sosul: { name: "Сосулька", color: "#a8d8c8", label: "Поговорить: Сосулька", first: [npc("Тут всё хранится вечно. Даже мои обиды.")], again: [[npc("По стенам есть лазы. Жми E у отверстия.")]] },
+  g_lapa: { name: "Лапка", color: "#a8d8c8", label: "Поговорить: Лапка", first: [npc("Мне снится, что я летаю на листе…")], again: [[npc("…ещё кружочек…")]] },
   g_frosya: {
     name: "Лавочница Фрося", color: "#f0b86a", label: "Поговорить с Фросей", then: "g_openShop",
     first: [
@@ -169,11 +180,20 @@ export function grottoSpots(): GrottoSpot[] {
   BEDS.forEach((b, i) => {
     if (grotto.beds[i] <= refs.time) out.push({ id: `bed${i}`, ...b, r: 1.5, label: "Срезать гриб" });
   });
+  for (const h of HOLES) out.push({ id: `hole_${h.id}`, ...holeFloor(h), r: 2.3, label: "Залезть в лаз" });
+  const hall = (id: string) => CHAMBERS.find((c) => c.id === id)!;
+  out.push({ id: "bath", x: hall("pools").x, z: hall("pools").z, r: 2.4, label: "Искупаться" });
+  out.push({ id: "hunt", x: hall("glow").x, z: hall("glow").z, r: 2.4, label: "Ловить светлячков" });
+  out.push({ id: "echo", x: hall("echo").x, z: hall("echo").z, r: 2.4, label: "Сыграть с эхом" });
   return out;
 }
 
 export function grottoInteract(id: string) {
   const st = useGame.getState();
+  if (id.startsWith("hole_")) return useHole(id.slice(5), false);
+  if (id === "bath") { st.set({ hearts: 12, stamina: STAMINA_MAX, toast: "Тёплая вода смыла усталость" }); playQuest(); return; }
+  if (id === "hunt") { hunt.left = 45; hunt.got = 0; st.set({ toast: "45 секунд! Лови светлячков" }); return; }
+  if (id === "echo") { st.set({ flags: { ...st.flags, g_echo: true }, mini: true }); return; }
   if (id === "shop") {
     if (st.carry) {
       st.set({ carry: false });

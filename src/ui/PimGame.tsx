@@ -25,12 +25,14 @@ export function PimGame() {
     if (d !== seq[at]) return round(3, "Пим тебя перехитрил! Ещё раз.");
     if (at + 1 < seq.length) return setAt(at + 1);
     if (seq.length < 5) return round(seq.length + 1, "Верно! Дальше длиннее.");
-    set({ mini: false, hearts: 12, toast: "Ты обогнал Пима! Здоровье восстановлено" });
+    const s = useGame.getState();
+    if (s.flags.g_echo) set({ mini: false, coins: s.coins + 6, flags: { ...s.flags, g_echo: false }, toast: "Эхо повторено: +6 мед." });
+    else set({ mini: false, hearts: 12, toast: "Ты обогнал Пима! Здоровье восстановлено" });
   };
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       e.stopPropagation(); e.preventDefault();
-      if (e.code === "Escape") set({ mini: false });
+      if (e.code === "Escape") set({ mini: false, flags: { ...useGame.getState().flags, g_echo: false } });
       else if (e.code in KEYS && !e.repeat) press(KEYS[e.code]);
     };
     window.addEventListener("keydown", h, true);

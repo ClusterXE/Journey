@@ -21,6 +21,7 @@ import { Nature } from "./Nature";
 import { Trails } from "./TrailsScene";
 import { Enhance } from "./gfx/Enhance";
 const NIGHT_SKY = new THREE.Color("#3a5aa8"), NIGHT_GROUND = new THREE.Color("#0a1018");
+import { Depths } from "./grotto/DepthsScene";
 import { DaySky, day, updateDay } from "./DaySky";
 import { updateClouds } from "./gfx/clouds";
 import { ContactShadow } from "./gfx/ContactShadow";
@@ -243,6 +244,7 @@ function Atmosphere({ graphics, surface, cave }: { graphics: string; surface: Re
   return (
     <>
       <DaySky />
+      <Depths />
       <ContactShadow />
       <Enhance graphics={graphics} />
       <fog attach="fog" args={["#8fa6ae", 40, 430]} />

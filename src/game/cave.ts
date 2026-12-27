@@ -6,6 +6,10 @@ export interface Chamber { id: string; name: string; x: number; z: number; r: nu
 export interface Tunnel { pts: [number, number][]; w: number; h: number }
 
 export const CHAMBERS: Chamber[] = [
+  { id: "pools", name: "Тёплые купальни", x: 54, z: 52, r: 8.5, h: 6.6 },
+  { id: "glow", name: "Светлячковый сад", x: 53, z: -24, r: 9.5, h: 8 },
+  { id: "echo", name: "Зал эха", x: -20, z: -28, r: 8, h: 8.5 },
+  { id: "ice", name: "Ледяная кладовая", x: -28, z: 59.5, r: 6, h: 5.6 },
   { id: "home", name: "Домашняя зала", x: -2, z: 32, r: 8.4, h: 6 },
   { id: "mushroom", name: "Грибной грот", x: 11, z: 15, r: 9, h: 8 },
   { id: "forest", name: "Лесной отнорок", x: 16, z: 2.5, r: 4.6, h: 4.4 },
@@ -21,6 +25,11 @@ export const CHAMBERS: Chamber[] = [
 ];
 
 export const TUNNELS: Tunnel[] = [
+  // новые залы
+  { pts: [[37, 41], [42, 49], [48, 52]], w: 2.3, h: 3.5 },
+  { pts: [[41, -10], [46, -17], [50, -22]], w: 2.3, h: 3.5 },
+  { pts: [[-4, -21], [-10, -27], [-15, -28]], w: 2.2, h: 3.4 },
+  { pts: [[-29, 49], [-31, 54], [-29, 58]], w: 2.0, h: 3 },
   // дом → грибной грот (здесь завал)
   { pts: [[0, 29], [3.5, 28], [6, 26], [8.5, 23], [10.5, 18]], w: 2.05, h: 3.4 },
   // грибной грот → лесной лаз
@@ -140,6 +149,8 @@ function spread(x: number, z: number): [number, number] {
 
 export const CAVE_GLOWS: Glow[] = (
   [
+    [58, 56, "#7fe8d8", "shroom", 1.4], [50, 47, "#ffd27a", "shroom", 0.9], [57, -28, "#b8ff7a", "shroom", 1.8], [49, -19, "#ff9ad5", "shroom", 1.1],
+    [-24, -31, "#b48aff", "crystal", 1.5], [-16, -24, "#c79aff", "crystal", 1], [-31, 62, "#bfe6ff", "crystal", 1.4], [-25, 57, "#9fd4ff", "crystal", 1],
     // домашняя зала
     [-8, 30, "#7fd4ff", "shroom", 0.9], [1, 38.3, "#ffd27a", "shroom", 0.8],
     // грибной грот
@@ -167,6 +178,10 @@ export const CAVE_GLOWS: Glow[] = (
 
 /** точечные источники (реальные) */
 export const CAVE_LIGHTS: { x: number; y: number; z: number; color: string; intensity: number; dist: number }[] = [
+  { x: 54, y: 3.6, z: 52, color: "#7fe8d8", intensity: 24, dist: 17 },
+  { x: 53, y: 4.5, z: -24, color: "#c8ff8a", intensity: 20, dist: 17 },
+  { x: -20, y: 4.5, z: -28, color: "#b49aff", intensity: 20, dist: 16 },
+  { x: -28, y: 3, z: 59.5, color: "#a8dcff", intensity: 16, dist: 13 },
   { x: 30, y: 5.4, z: 34, color: "#ffc877", intensity: 34, dist: 22 },
   { x: 34, y: 3.2, z: 40, color: "#ffb35c", intensity: 16, dist: 12 },
   { x: 23, y: 3.4, z: 35, color: "#8ae8c8", intensity: 12, dist: 13 },
