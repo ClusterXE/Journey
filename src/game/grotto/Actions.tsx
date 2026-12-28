@@ -4,7 +4,6 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { CHAMBERS, LAKE, caveFloor, cavePlan } from "../cave";
 import { rng } from "../noise";
-import { FxPoints } from "../gfx/particles";
 import { refs, useGame } from "../store";
 import { playSplash } from "../audio";
 import { HOLES } from "./burrows";
@@ -34,13 +33,13 @@ function Sparks() {
     g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = true;
   });
   return (
-    <FxPoints ref={ref} kind="drop" size={0.07} vertexColors opacity={0.9} frustumCulled={false} userData={{ noAO: true }}
-      fallback={<pointsMaterial size={0.07} vertexColors transparent opacity={0.9} depthWrite={false} />}>
+    <points ref={ref} frustumCulled={false} userData={{ noAO: true }}>
       <bufferGeometry>
         <bufferAttribute attach="attributes-position" args={[data[0], 3]} />
         <bufferAttribute attach="attributes-color" args={[data[1], 3]} />
       </bufferGeometry>
-    </FxPoints>
+      <pointsMaterial size={0.07} vertexColors transparent opacity={0.9} depthWrite={false} />
+    </points>
   );
 }
 

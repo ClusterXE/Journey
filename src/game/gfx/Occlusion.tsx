@@ -12,7 +12,6 @@ const uniforms = {
   uOccFeet: { value: new THREE.Vector3() },
   uOccUp: { value: new THREE.Vector3(0, 1, 0) },
   uOccMargin: { value: 0.55 },
-  uOccFrame: { value: 0 },
 };
 
 const FADE = `void main() {
@@ -26,7 +25,7 @@ const FADE = `void main() {
       vec2 d = (occP.xy / occDepth - uOccP.xy / occHero) * occHero * vec2(1.1, 0.8);
       occKeep = min(occKeep, mix(0.08, 1.0, smoothstep(0.6, 1.35, length(d))));
     }
-    if (occKeep < 0.999 && occKeep <= fract(52.9829189 * fract(dot(gl_FragCoord.xy + uOccFrame * 5.588238, vec2(0.06711056, 0.00583715))))) discard;
+    if (occKeep < 0.999 && occKeep <= fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
   }`;
 
 const patched = new WeakSet<THREE.Material>();
@@ -37,7 +36,7 @@ function patch(m: THREE.Material) {
   m.onBeforeCompile = function (sh, renderer) {
     orig.call(this, sh, renderer);
     Object.assign(sh.uniforms, uniforms);
-    sh.fragmentShader = "uniform float uOccOn, uOccMargin, uOccFrame; uniform vec3 uOccP, uOccFeet, uOccUp;\n" + sh.fragmentShader.replace("void main() {", FADE);
+    sh.fragmentShader = "uniform float uOccOn, uOccMargin; uniform vec3 uOccP, uOccFeet, uOccUp;\n" + sh.fragmentShader.replace("void main() {", FADE);
   };
   m.customProgramCacheKey = () => `${key}-occ`;
   m.needsUpdate = true;
@@ -58,8 +57,6 @@ export function Occlusion() {
       const on = cam === camera && g.phase !== "menu" && !(refs.player.crawl && refs.player.actT <= 0 && refs.caveHidden); // в лазах растворять нечего: иначе видно сквозь стены
       uniforms.uOccOn.value = on ? 1 : 0;
       if (!on) return;
-      // с TAA узор растворения меняется по кадрам и выглядит настоящей полупрозрачностью
-      uniforms.uOccFrame.value = g.graphics === "ultra" ? (uniforms.uOccFrame.value + 1) % 16 : 0;
       const p = refs.player;
       // в разговоре открываем обзор на того, на кого смотрит камера
       if (g.dialogue && stage.key) hero.copy(stage.look);

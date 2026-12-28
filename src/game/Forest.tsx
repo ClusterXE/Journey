@@ -8,7 +8,6 @@ import { rng } from "./noise";
 import { refs } from "./store";
 import { playJump } from "./audio";
 import { dotTexture } from "./Foliage";
-import { FxPoints } from "./gfx/particles";
 
 function Groves({ geo, groups, per, spread, size, seed }: { geo: THREE.BufferGeometry; groups: number; per: number; spread: number; size: number; seed: number }) {
   const ref = useRef<THREE.InstancedMesh>(null);
@@ -38,7 +37,7 @@ function Groves({ geo, groups, per, spread, size, seed }: { geo: THREE.BufferGeo
 
 const BOUNCE: [number, number][] = [[7, 16], [-18, 36], [-32, -6], [26, -34], [38, 30], [-44, 34]];
 
-function Drift({ n, color, size, fall, kind }: { n: number; color: string; size: number; fall: number; kind: "leaf" | "mote" }) {
+function Drift({ n, color, size, fall }: { n: number; color: string; size: number; fall: number }) {
   const ref = useRef<THREE.Points>(null);
   const base = useMemo(() => {
     const r = rng(n);
@@ -55,10 +54,10 @@ function Drift({ n, color, size, fall, kind }: { n: number; color: string; size:
     if (ref.current) ref.current.geometry.attributes.position.needsUpdate = true;
   });
   return (
-    <FxPoints key={n} ref={ref} kind={kind} size={kind === "leaf" ? size * 1.15 : size * 0.8} color={color} opacity={kind === "leaf" ? 1 : 0.75} frustumCulled={false}
-      fallback={<pointsMaterial color={color} size={size} map={dotTexture()} transparent depthWrite={false} />}>
+    <points ref={ref} frustumCulled={false}>
       <bufferGeometry><bufferAttribute attach="attributes-position" args={[pos, 3]} /></bufferGeometry>
-    </FxPoints>
+      <pointsMaterial color={color} size={size} map={dotTexture()} transparent depthWrite={false} />
+    </points>
   );
 }
 
@@ -85,8 +84,8 @@ export function Forest({ graphics }: { graphics: string }) {
           <meshStandardMaterial vertexColors roughness={0.6} side={THREE.DoubleSide} />
         </mesh>
       ))}
-      <Drift kind="leaf" n={Math.round((graphics === "ultra" ? 420 : 140) * k)} color="#d9a23c" size={0.16} fall={0.5} />
-      <Drift kind="mote" n={Math.round((graphics === "ultra" ? 600 : 90) * k)} color="#fff6b0" size={0.09} fall={0.05} />
+      <Drift n={Math.round(140 * k)} color="#d9a23c" size={0.16} fall={0.5} />
+      <Drift n={Math.round(90 * k)} color="#fff6b0" size={0.09} fall={0.05} />
     </group>
   );
 }

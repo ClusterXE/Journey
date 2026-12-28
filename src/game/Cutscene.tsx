@@ -1,5 +1,4 @@
 // Лужа с настоящим отражением и проигрыватель пролога.
-import { FxPoints } from "./gfx/particles";
 import { pom } from "./gfx/pom";
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
@@ -193,11 +192,11 @@ export function IntroDirector() {
   });
 
   return (
-    <FxPoints ref={pts} kind="drop" size={0.03} color="#d8f2ff" opacity={0.85} frustumCulled={false} userData={{ noAO: true }}
-      fallback={<pointsMaterial size={0.03} map={dotTexture()} color="#d8f2ff" transparent opacity={0.85} depthWrite={false} />}>
+    <points ref={pts} frustumCulled={false} userData={{ noAO: true }}>
       <bufferGeometry>
         <bufferAttribute attach="attributes-position" args={[drops.pos, 3]} />
       </bufferGeometry>
-    </FxPoints>
+      <pointsMaterial size={0.03} map={dotTexture()} color="#d8f2ff" transparent opacity={0.85} depthWrite={false} />
+    </points>
   );
 }

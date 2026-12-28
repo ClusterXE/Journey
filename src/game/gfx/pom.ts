@@ -92,7 +92,7 @@ export function pomTexture(kind: PomKind) {
   t.magFilter = THREE.LinearFilter;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.generateMipmaps = true;
-  t.anisotropy = 16;
+  t.anisotropy = 4;
   t.needsUpdate = true;
   textures.set(kind, t);
   return t;

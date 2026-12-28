@@ -13,7 +13,6 @@ import { CAVE_CLEAR } from "./grotto/layout";
 import { GrottoLife } from "./grotto/Life";
 import { pom } from "./gfx/pom";
 import { refs, useGame } from "./store";
-import { FxPoints } from "./gfx/particles";
 
 function buildCave(voxel: number) {
   const B = CAVE_BOUNDS;
@@ -397,28 +396,27 @@ function Drips() {
 }
 
 function Dust() {
-  const count = useGame((s) => (s.graphics === "ultra" ? 3200 : 900));
   const pos = useMemo(() => {
     const rand = rng(12);
     const arr: number[] = [];
-    while (arr.length < count * 3) {
+    while (arr.length < 900 * 3) {
       const c = CHAMBERS[Math.floor(rand() * CHAMBERS.length)];
       const x = c.x + (rand() - 0.5) * c.r * 2, z = c.z + (rand() - 0.5) * c.r * 2;
       if (cavePlan(x, z).d < -0.5) arr.push(x, UNDER_Y + 0.3 + rand() * c.h * 0.8, z);
     }
     return new Float32Array(arr);
-  }, [count]);
+  }, []);
   const ref = useRef<THREE.Points>(null);
   useFrame((st) => {
     if (ref.current) ref.current.position.y = Math.sin(st.clock.elapsedTime * 0.25) * 0.18;
   });
   return (
-    <FxPoints key={count} ref={ref} kind="mote" size={0.05} color="#ffe6b0" opacity={0.55}
-      fallback={<pointsMaterial size={0.05} color="#ffe6b0" transparent opacity={0.55} sizeAttenuation depthWrite={false} blending={THREE.AdditiveBlending} />}>
+    <points ref={ref}>
       <bufferGeometry>
         <bufferAttribute attach="attributes-position" args={[pos, 3]} />
       </bufferGeometry>
-    </FxPoints>
+      <pointsMaterial size={0.05} color="#ffe6b0" transparent opacity={0.55} sizeAttenuation depthWrite={false} blending={THREE.AdditiveBlending} />
+    </points>
   );
 }
 

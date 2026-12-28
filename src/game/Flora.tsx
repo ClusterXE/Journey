@@ -2,7 +2,7 @@ import { sprigMaterial, sprigCluster } from "./gfx/foliageTextures";
 import { cloverGeometry, broadleafGeometry, grassHeadGeometry, ivyRockGeometry } from "./gfx/plants";
 import { terraceHeight, MESA_POINTS } from "./world";
 // Растения и объекты поверхности: инстансинг по чанкам с отсечением по дистанции.
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import {
@@ -50,19 +50,12 @@ export function Scatter({ geo, mat, list, maxDist, minDist = 0, shadows = false,
     }
     return g;
   }, [geo, mat, list, chunk, shadows, noAO]);
-  const cull = useRef({ x: NaN, z: NaN, min: NaN, max: NaN });
   useFrame((st) => {
-    const x = st.camera.position.x, z = st.camera.position.z, last = cull.current;
-    // Геометрия чанков статична: на неподвижной камере повторять десятки проверок незачем.
-    if (x === last.x && z === last.z && minDist === last.min && maxDist === last.max) return;
-    cull.current = { x, z, min: minDist, max: maxDist };
-    const min2 = minDist * minDist;
     for (const m of group.children as THREE.InstancedMesh[]) {
       const b = m.boundingSphere!;
-      const dx = m.userData.cx - x, dz = m.userData.cz - z, d2 = dx * dx + dz * dz;
-      const far = minDist > 0 ? maxDist + b.radius : maxDist;
-      // Те же границы, что у hypot/near-radius, но без квадратного корня на чанк.
-      m.visible = d2 >= min2 && d2 < far * far;
+      const near = Math.hypot(m.userData.cx - st.camera.position.x, m.userData.cz - st.camera.position.z);
+      // minDist > 0 — дальний уровень детализации: сменяет ближний ровно на этой границе
+      m.visible = near >= minDist && (minDist > 0 ? near - b.radius < maxDist : near < maxDist);
     }
   });
   useEffect(() => () => group.children.forEach((m) => (m as THREE.InstancedMesh).dispose()), [group]);

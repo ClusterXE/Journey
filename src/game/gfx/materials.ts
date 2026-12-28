@@ -52,7 +52,7 @@ export function detailTexture() {
   detail.magFilter = THREE.LinearFilter;
   detail.minFilter = THREE.LinearMipmapLinearFilter;
   detail.generateMipmaps = true;
-  detail.anisotropy = 16;
+  detail.anisotropy = 8;
   detail.needsUpdate = true;
   return detail;
 }

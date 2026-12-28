@@ -63,7 +63,7 @@ function treeline(seed: number, color: string) {
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = THREE.RepeatWrapping;
-  t.anisotropy = 16;
+  t.anisotropy = 4;
   return t;
 }
 

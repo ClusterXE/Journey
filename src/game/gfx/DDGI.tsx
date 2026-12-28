@@ -14,7 +14,7 @@ import { cavePlan, caveFloor, caveField, CAVE_GLOWS, CAVE_LIGHTS } from "../cave
 import { refs } from "../store";
 
 const VX = 96, VY = 32, VZ = 96, CELL = 0.5;
-const RAYS = 128, ROWS = 512; // зондов за кадр
+const RAYS = 64, ROWS = 512; // зондов за кадр
 
 // ── Вокселизация (порциями по слоям, без фризов) ─────────────────────────
 class Voxelizer {
@@ -161,11 +161,13 @@ const quadVert = `void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 const COMMON = /* glsl */ `
 precision highp float; precision highp int; precision highp sampler3D;
 uniform vec3 uBase; uniform mat3 uRot; uniform float uStart;
-uniform sampler2D uRayDir;
 ${PROBE_GLSL}
-// 128 направлений поворачиваются один раз на CPU, а не заново в каждом текселе атласа.
-// Это особенно важно в updateFrag: там rayDir вызывался миллионы раз за кадр.
-vec3 rayDir(int i){ return texelFetch(uRayDir, ivec2(i, 0), 0).rgb; }
+vec3 rayDir(int i){
+  float phi = float(i) * 2.39996323;
+  float y = 1.0 - (2.0 * float(i) + 1.0) / ${RAYS}.0;
+  float r = sqrt(max(0.0, 1.0 - y * y));
+  return normalize(uRot * vec3(cos(phi) * r, y, sin(phi) * r));
+}
 `;
 
 const traceFrag = COMMON + SAMPLE_GLSL + /* glsl */ `
@@ -231,8 +233,7 @@ void main(){
       float ndl = max(dot(n, L), 0.0);
       if (ndl <= 0.0) continue;
       if (trace(hp + n * 0.3, L, 32, st, sv, sn) && st < d - 0.8) continue;
-      float q = d / range, q2 = q * q;
-      float win = clamp(1.0 - q2 * q2, 0.0, 1.0);
+      float win = clamp(1.0 - pow(d / range, 4.0), 0.0, 1.0);
       E += uLCol[i].rgb * ndl * win * win / max(d * d, 1.0);
     }
   }
@@ -271,9 +272,7 @@ void main(){
     float w = max(0.0, dot(dir, rayDir(i)));
     if (ray.a < 0.0) back++;
     ${dist
-      ? `float w2 = w * w, w4 = w2 * w2, w8 = w4 * w4;
-         w = w8 * w8 * w8 * w8 * w8; // w^40 без exp2/log2 на каждый луч
-         float d = min(abs(ray.a), ${MAX_PROBE_DIST.toFixed(2)}); sum += vec3(d, d * d, 0.0) * w; wsum += w;`
+      ? `w = pow(w, 40.0); float d = min(abs(ray.a), ${MAX_PROBE_DIST.toFixed(2)}); sum += vec3(d, d * d, 0.0) * w; wsum += w;`
       : `if (ray.a >= 0.0) sum += ray.rgb * w; wsum += w;`}
   }
   vec3 v = sum / max(wsum, 1e-4);
@@ -298,14 +297,7 @@ export function DDGI() {
     const rays = target(RAYS, ROWS, false);
     const irr = [0, 1].map(() => target(ATLAS_COLS * IRR_TILE, ATLAS_ROWS * IRR_TILE, true));
     const dist = [0, 1].map(() => target(ATLAS_COLS * DIST_TILE, ATLAS_ROWS * DIST_TILE, true));
-    const rayData = new Float32Array(RAYS * 4);
-    const rayTex = new THREE.DataTexture(rayData, RAYS, 1, THREE.RGBAFormat, THREE.FloatType);
-    rayTex.minFilter = rayTex.magFilter = THREE.NearestFilter;
-    rayTex.generateMipmaps = false;
-    const shared = {
-      uBase: { value: new THREE.Vector3() }, uRot: { value: new THREE.Matrix3() }, uStart: { value: 0 },
-      uRayDir: { value: rayTex },
-    };
+    const shared = { uBase: { value: new THREE.Vector3() }, uRot: { value: new THREE.Matrix3() }, uStart: { value: 0 } };
     const mk = (frag: string, u: Record<string, THREE.IUniform>) =>
       new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: quadVert, fragmentShader: frag, uniforms: { ...shared, ...u }, depthTest: false, depthWrite: false });
     const trace = mk(traceFrag, {
@@ -318,8 +310,6 @@ export function DDGI() {
     const upDist = mk(updateFrag(true), { uRays: { value: rays.texture }, uPrev: { value: null }, uPrevBase: { value: new THREE.Vector3() } });
     return {
       vox, rays, irr, dist, trace, upIrr, upDist, shared, quad: new FullScreenQuad(),
-      rayData, rayTex, rayVec: new THREE.Vector3(),
-      lightOrder: CAVE_LIGHTS.map((l) => ({ l, d: 0 })), lightColor: new THREE.Color(),
       prevBase: new THREE.Vector3(1e5, 1e5, 1e5), flip: 0, start: 0, under: false, warm: 0,
     };
   }, []);
@@ -330,7 +320,7 @@ export function DDGI() {
     ddgiUniforms.uDdgiDist.value = null;
     [sys.rays, ...sys.irr, ...sys.dist].forEach((t) => t.dispose());
     sys.vox.front.dispose(); sys.vox.back.dispose();
-    sys.trace.dispose(); sys.upIrr.dispose(); sys.upDist.dispose(); sys.quad.dispose(); sys.rayTex.dispose();
+    sys.trace.dispose(); sys.upIrr.dispose(); sys.upDist.dispose(); sys.quad.dispose();
   }, [sys]);
 
   const q = useMemo(() => new THREE.Quaternion(), []);
@@ -359,16 +349,6 @@ export function DDGI() {
     );
     q.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
     sys.shared.uRot.value.setFromMatrix4(m4.makeRotationFromQuaternion(q));
-    // Та же сферическая последовательность Фибоначчи, что была в rayDir(), но без
-    // миллионов sin/cos/normalize в двух полноатласных проходах ниже.
-    for (let i = 0; i < RAYS; i++) {
-      const phi = i * 2.39996323;
-      const y = 1 - (2 * i + 1) / RAYS;
-      const r = Math.sqrt(Math.max(0, 1 - y * y));
-      sys.rayVec.set(Math.cos(phi) * r, y, Math.sin(phi) * r)
-        .applyMatrix3(sys.shared.uRot.value).normalize().toArray(sys.rayData, i * 4);
-    }
-    sys.rayTex.needsUpdate = true;
 
     const u = sys.trace.uniforms;
     u.uVox.value = sys.vox.front;
@@ -378,19 +358,14 @@ export function DDGI() {
     u.uSunColor.value.copy(day.color).multiplyScalar(SUN_INTENSITY * day.light);
     u.uUnder.value = under ? 1 : 0;
     if (under) {
-      // 7 ближайших источников + фонарик героя; порядок по d² совпадает с порядком по d.
-      for (const o of sys.lightOrder) {
-        const dx = o.l.x - focus.x, dz = o.l.z - focus.z;
-        o.d = dx * dx + dz * dz;
-      }
-      sys.lightOrder.sort((a, b) => a.d - b.d);
-      const c = sys.lightColor;
-      for (let i = 0; i < 7; i++) {
-        const l = sys.lightOrder[i].l;
+      // 7 ближайших источников + фонарик героя
+      const near = [...CAVE_LIGHTS].sort((a, b) => Math.hypot(a.x - focus.x, a.z - focus.z) - Math.hypot(b.x - focus.x, b.z - focus.z)).slice(0, 7);
+      const c = new THREE.Color();
+      near.forEach((l, i) => {
         u.uLPos.value[i].set(l.x, UNDER_Y + l.y, l.z);
         c.set(l.color).multiplyScalar(l.intensity);
         u.uLCol.value[i].set(c.r, c.g, c.b, l.dist);
-      }
+      });
       u.uLPos.value[7].set(p.x + 0.8, p.y + 2.4, p.z + 0.6);
       u.uLCol.value[7].set(4, 3, 2, 10);
     }
