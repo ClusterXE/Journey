@@ -22,6 +22,7 @@ import { IconDefs } from "./ui/icons";
 import { Occlusion } from "./game/gfx/Occlusion";
 import { detectGraphics } from "./game/autoGraphics";
 import { TravelLoader } from "./game/TravelLoader";
+import { FoliageAA, ultraDpr } from "./game/gfx/ultra";
 
 /**
  * Главное меню — неподвижный кадр: камера стоит сзади-слева от Пипа и смотрит на пик горы,
@@ -74,6 +75,7 @@ function Scene() {
         <NPCs />
       </group>
       <Occlusion />
+      <FoliageAA graphics={graphics} />
       <MenuShot />
       <IntroDirector />
       <PostFX graphics={graphics} />
@@ -91,11 +93,11 @@ export default function App() {
   const phase = useGame((s) => s.phase);
   const graphics = useGame((s) => s.graphics);
   const paused = useGame((s) => s.menu !== null || s.mini || s.tutorial !== null || (s.panel !== null && s.panel !== "fishing"));
-  const max = graphics === "low" ? 0.75 : graphics === "medium" ? 1 : graphics === "high" ? 1.35 : 1.5;
+  const max = graphics === "low" ? 0.75 : graphics === "medium" ? 1 : 1.35;
   // интро студии: сцена монтируется под ним, меню появляется после
   const [boot, setBoot] = useState(false);
   const [intro, setIntro] = useState(true);
-  const dpr = Math.min(max, window.devicePixelRatio || 1);
+  const dpr = graphics === "ultra" ? ultraDpr() : Math.min(max, window.devicePixelRatio || 1);
   // качество подбирается под заставкой и сразу идёт в сборку мира
   const start = () => {
     const level = detectGraphics();

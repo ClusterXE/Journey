@@ -109,7 +109,7 @@ export function sprigTexture(shape: LeafShape, c0: string, c1: string) {
   }
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.anisotropy = 16;
   cache.set(key, tex);
   return tex;
 }
@@ -178,7 +178,7 @@ function barkTexture() {
   }
   bark = new THREE.CanvasTexture(cv);
   bark.wrapS = bark.wrapT = THREE.RepeatWrapping;
-  bark.anisotropy = 8;
+  bark.anisotropy = 16;
   return bark;
 }
 

@@ -18,7 +18,7 @@ const marchFrag = (steps: number) => `
   uniform sampler2D tDepth;
   uniform highp sampler2DShadow uShadow;
   uniform mat4 uInvProj, uCamWorld, uShadowMat;
-  uniform float uTime, uCave, uHasShadow, uGround, uDensity;
+  uniform float uTime, uCave, uHasShadow, uGround, uDensity, uFrame;
   uniform vec3 uSunDir, uSunColor, uAmbient;
   uniform vec3 uLPos[${LIGHTS}], uLColor[${LIGHTS}];
   uniform float uLRange[${LIGHTS}];
@@ -46,7 +46,7 @@ const marchFrag = (steps: number) => `
     vec3 target = (uCamWorld * vec4(v.xyz / v.w, 1.0)).xyz;
     vec3 rd = normalize(target - ro);
     float len = min(length(target - ro), uCave > 0.5 ? 42.0 : 55.0);
-    float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy + uFrame * 5.588238, vec2(0.06711056, 0.00583715))));
     float T = 1.0, prev = 0.0;
     vec3 sum = vec3(0.0);
     // фаза Хеньи — Гринстейна: дымка вспыхивает, когда смотришь в сторону солнца
@@ -123,7 +123,7 @@ export class VolumetricPass extends Pass {
   private order = CAVE_LIGHTS.map((l) => ({ l, d: 0 }));
   private ground = 0;
 
-  constructor(private scene: THREE.Scene, private camera: THREE.PerspectiveCamera, private depth: THREE.DepthTexture, steps: number, private scale: number) {
+  constructor(private scene: THREE.Scene, private camera: THREE.PerspectiveCamera, private depth: THREE.DepthTexture, steps: number, private scale: number, private temporal = false) {
     super();
     this.needsSwap = true;
     const shafts = BURROW_PORTALS.map((p) => {
@@ -134,7 +134,7 @@ export class VolumetricPass extends Pass {
       vertexShader: vert, fragmentShader: marchFrag(steps), depthTest: false, depthWrite: false,
       uniforms: {
         tDepth: { value: depth }, uShadow: { value: null }, uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() },
-        uShadowMat: { value: new THREE.Matrix4() }, uTime: { value: 0 }, uCave: { value: 0 }, uHasShadow: { value: 0 }, uGround: { value: 0 }, uDensity: { value: 0.01 },
+        uShadowMat: { value: new THREE.Matrix4() }, uTime: { value: 0 }, uCave: { value: 0 }, uHasShadow: { value: 0 }, uGround: { value: 0 }, uDensity: { value: 0.01 }, uFrame: { value: 0 },
         uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunColor: { value: new THREE.Color() }, uAmbient: { value: new THREE.Color() },
         uLPos: { value: Array.from({ length: LIGHTS }, () => new THREE.Vector3()) },
         uLColor: { value: Array.from({ length: LIGHTS }, () => new THREE.Color()) },
@@ -162,6 +162,8 @@ export class VolumetricPass extends Pass {
     u.uCamWorld.value.copy(cam.matrixWorld);
     u.uTime.value = performance.now() / 1000;
     u.uCave.value = cave ? 1 : 0;
+    // с TAA шум лучей меняется каждый кадр и усредняется в гладкий туман
+    if (this.temporal) u.uFrame.value = (u.uFrame.value + 1) % 16;
     this.comp.uniforms.uNear.value = cam.near;
     this.comp.uniforms.uFar.value = cam.far;
 

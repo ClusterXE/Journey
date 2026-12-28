@@ -20,6 +20,7 @@ import { Ground } from "./Ground";
 import { Nature } from "./Nature";
 import { Trails } from "./TrailsScene";
 import { Enhance } from "./gfx/Enhance";
+import { FxPoints, SunMotes } from "./gfx/particles";
 const NIGHT_SKY = new THREE.Color("#3a5aa8"), NIGHT_GROUND = new THREE.Color("#0a1018");
 import { Depths } from "./grotto/DepthsScene";
 import { DaySky, day, updateDay } from "./DaySky";
@@ -72,6 +73,9 @@ function Stream() {
     const normals = new THREE.DataTexture(data, S, S);
     normals.wrapS = normals.wrapT = THREE.RepeatWrapping;
     normals.magFilter = THREE.LinearFilter;
+    normals.minFilter = THREE.LinearMipmapLinearFilter;
+    normals.generateMipmaps = true;
+    normals.anisotropy = 16;
     normals.needsUpdate = true;
     return { geo, normals };
   }, []);
@@ -180,24 +184,27 @@ function Fireflies({ count }: { count: number }) {
     }
   });
   return (
-    <points ref={ref}>
+    <FxPoints key={count} ref={ref} kind="glow" size={0.22} color="#ffd65c"
+      fallback={<pointsMaterial size={0.22} map={dotTexture()} color="#ffe08a" transparent opacity={0.8} sizeAttenuation depthWrite={false} blending={THREE.AdditiveBlending} />}>
       <bufferGeometry>
         <bufferAttribute attach="attributes-position" args={[pos, 3]} />
       </bufferGeometry>
-      <pointsMaterial size={0.22} map={dotTexture()} color="#ffe08a" transparent opacity={0.8} sizeAttenuation depthWrite={false} blending={THREE.AdditiveBlending} />
-    </points>
+    </FxPoints>
   );
 }
 
 // ── Свет и атмосфера: солнце совпадает с солнцем на HDRI ──
 const CAVE_FOG = new THREE.Color("#140e0a");
+const ORIGIN = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), snapped = new THREE.Vector3();
+const lightRot = new THREE.Matrix4(), lightInv = new THREE.Matrix4();
 function Atmosphere({ graphics, surface, cave }: { graphics: string; surface: React.RefObject<THREE.Group | null>; cave: React.RefObject<THREE.Group | null> }) {
   const scene = useThree((s) => s.scene);
   const sun = useRef<THREE.DirectionalLight>(null);
   const hemi = useRef<THREE.HemisphereLight>(null);
   const lantern = useRef<THREE.PointLight>(null);
-  const size = graphics === "ultra" ? 4096 : graphics === "high" ? 2048 : 1024;
-  const half = graphics === "ultra" ? 28 : 22;
+  const maxTexture = useThree((s) => s.gl.capabilities.maxTextureSize);
+  const size = graphics === "ultra" ? Math.min(8192, maxTexture) : graphics === "high" ? 2048 : 1024;
+  const half = graphics === "ultra" ? 36 : 22;
 
   useFrame((st) => {
     const l = sun.current;
@@ -220,8 +227,17 @@ function Atmosphere({ graphics, surface, cave }: { graphics: string; surface: Re
       hemi.current.color.set("#bcd4ff").lerp(NIGHT_SKY, under ? 0 : day.night);
       hemi.current.groundColor.set("#5a5232").lerp(NIGHT_GROUND, under ? 0 : day.night);
     }
-    l.position.set(x + SUN_DIR.x * 50, y + SUN_DIR.y * 50, z + SUN_DIR.z * 50);
     l.target.position.set(x, y, z);
+    if (graphics === "ultra") {
+      // центр теней привязан к сетке текселей: края не «кипят» на бегу
+      const texel = (half * 2) / size;
+      lightRot.lookAt(SUN_DIR, ORIGIN, UP);
+      snapped.set(x, y, z).applyMatrix4(lightInv.copy(lightRot).invert());
+      snapped.x = Math.round(snapped.x / texel) * texel;
+      snapped.y = Math.round(snapped.y / texel) * texel;
+      l.target.position.copy(snapped.applyMatrix4(lightRot));
+    }
+    l.position.copy(l.target.position).addScaledVector(SUN_DIR, 50);
     l.target.updateMatrixWorld();
     l.intensity = under ? 0 : SUN_INTENSITY * day.light;
     scene.environmentIntensity = under ? 0.05 : (0.8 - day.night * 0.75) * (1 - overcast * 0.22);
@@ -263,7 +279,7 @@ function Atmosphere({ graphics, surface, cave }: { graphics: string; surface: Re
         shadow-camera-near={1} shadow-camera-far={120}
         shadow-bias={-0.0002}
         shadow-normalBias={0.03}
-        shadow-radius={3}
+        shadow-radius={graphics === "ultra" ? 6 : 3}
       />
     </>
   );
@@ -271,7 +287,7 @@ function Atmosphere({ graphics, surface, cave }: { graphics: string; surface: Re
 
 // ── Мир целиком ──
 export function World({ graphics }: { graphics: string }) {
-  const fireCount = graphics === "low" ? 60 : graphics === "medium" ? 140 : 260;
+  const fireCount = graphics === "low" ? 60 : graphics === "medium" ? 140 : graphics === "high" ? 260 : 700;
   const surface = useRef<THREE.Group>(null);
   const cave = useRef<THREE.Group>(null);
   return (
@@ -296,6 +312,7 @@ export function World({ graphics }: { graphics: string }) {
         <SurfaceActivities />
         <MountainAndCity />
         <Fireflies count={fireCount} />
+        <SunMotes />
       </group>
       <group ref={cave} visible={false}>
         <Burrow graphics={graphics} />

@@ -37,7 +37,7 @@ function variants(root: THREE.Object3D): Variant[] {
         mat.alphaTest = 0.18; // тонкие стебли не пропадают вдали
         foliage(mat, !/tree|searsia/.test(mat.name));
       }
-      for (const t of [mat.map, mat.normalMap]) if (t) t.anisotropy = 8;
+      for (const t of [mat.map, mat.normalMap]) if (t) t.anisotropy = 16;
       if (mat.alphaTest > 0) {
       }
       parts.push({ geo, mat });
@@ -129,14 +129,14 @@ export function Nature({ graphics }: { graphics: string }) {
       tex.load(`./assets/${file}.webp`, (t) => {
         t.wrapS = t.wrapT = THREE.RepeatWrapping;
         t.colorSpace = THREE.SRGBColorSpace;
-        t.anisotropy = 8;
+        t.anisotropy = 16;
         photo[key].value = t;
         if (photo.uPhMud.value && photo.uPhLeaf.value) photo.uPhOn.value = 1;
       });
     for (const [key, file] of [["uPhMudNR", "mud_nr"], ["uPhLeafNR", "leaves_nr"]] as const)
       tex.load(`./assets/${file}.webp`, (t) => {
         t.wrapS = t.wrapT = THREE.RepeatWrapping;
-        t.anisotropy = 8;
+        t.anisotropy = 16;
         photo[key].value = t;
         if (photo.uPhMudNR.value && photo.uPhLeafNR.value) photo.uPhNR.value = 1;
       });
@@ -208,6 +208,7 @@ export function Nature({ graphics }: { graphics: string }) {
   useFrame(() => backLight.uBackColor.value.copy(day.color).multiplyScalar(refs.player.underground ? 0 : day.light));
   if (!lib || !places) return null;
   const sh = graphics === "high" || graphics === "ultra";
+  const fine = graphics === "ultra"; // тени от цветов, камешков и высокой травы
   return (
     <group>
       <Field v={lib.tree} far={lib.tree_far} places={places.trees} near={22 * k + 6} max={graphics === "low" ? 90 : 170} shadows={sh} hit={0.04} sway={0.012} />
@@ -215,14 +216,14 @@ export function Nature({ graphics }: { graphics: string }) {
       <Field v={lib.rocks_a} places={places.rocks} near={140} shadows={sh} hit={1} sway={0.025} />
       <Field v={lib.rocks_a} places={places.walls} near={60} hit={1} sway={0.025} />
       <Field v={lib.bush} places={places.bushes} near={50} shadows={sh} hit={0.7} sway={0.22} />
-      <Field v={lib.rocks_b} places={places.pebbles} near={45} hit={0.4} sway={0.18} />
+      <Field v={lib.rocks_b} places={places.pebbles} shadows={fine} near={45} hit={0.4} sway={0.18} />
       <Field v={lib.stump} places={places.stumps} near={50} shadows={sh} hit={0.6} sway={0.06} />
       <Field v={lib.debris} places={places.debris} near={20} hit={0.2} sway={0.5} />
-      <Field v={lib.flower} places={places.flower} near={28} hit={0.4} sway={0.4} />
-      <Field v={lib.celandine} places={places.celandine} near={24} hit={0.25} sway={0.45} />
+      <Field v={lib.flower} places={places.flower} shadows={fine} near={28} hit={0.4} sway={0.4} />
+      <Field v={lib.celandine} places={places.celandine} shadows={fine} near={24} hit={0.25} sway={0.45} />
       <Field v={lib.grass_a} places={places.grass_a} near={20} hit={0.25} sway={0.5} />
       <Field v={lib.grass_a} places={places.gorge} near={30} hit={0.25} sway={0.5} />
-      <Field v={lib.grass_b} places={places.grass_b} near={26} hit={0.25} sway={0.5} />
+      <Field v={lib.grass_b} places={places.grass_b} shadows={fine} near={26} hit={0.25} sway={0.5} />
       <Field v={lib.grass_c} places={places.grass_c} near={16} hit={0.15} sway={0.5} />
       <Field v={lib.moss} places={places.moss} near={14} hit={0.15} sway={0.4} />
     </group>

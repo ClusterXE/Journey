@@ -14,7 +14,7 @@ import { cavePlan, caveFloor, caveField, CAVE_GLOWS, CAVE_LIGHTS } from "../cave
 import { refs } from "../store";
 
 const VX = 96, VY = 32, VZ = 96, CELL = 0.5;
-const RAYS = 64, ROWS = 512; // зондов за кадр
+const RAYS = 128, ROWS = 512; // зондов за кадр
 
 // ── Вокселизация (порциями по слоям, без фризов) ─────────────────────────
 class Voxelizer {
