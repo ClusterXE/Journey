@@ -1,0 +1,607 @@
+{
+  "assetCategories": {
+    "surface": {
+      "moss": {
+        "ground": {}
+      },
+      "other": {
+        "various": {}
+      }
+    }
+  },
+  "averageColor": "#000000",
+  "categories": [
+    "surface",
+    "moss",
+    "ground"
+  ],
+  "comp_version": 1,
+  "description": "",
+  "displacementBias": 0.004201,
+  "displacementCalibrationAccuracy": 0.9538,
+  "displacementScale": 6.14779,
+  "environment": {
+    "biome": "undefined",
+    "region": "Europe"
+  },
+  "highest_available_res": 8192,
+  "id": "umphfdgdy",
+  "json": {
+    "contentLength": 12716,
+    "uri": "umphfdgdy.json"
+  },
+  "maps": [
+    {
+      "averageColor": "#A4A4A4",
+      "bitDepth": 32,
+      "colorSpace": "sRGB",
+      "contentLength": 97483869,
+      "maxIntensity": 255,
+      "mimeType": "image/x-exr",
+      "minIntensity": 49,
+      "name": "AO",
+      "physicalSize": "1x1",
+      "resolution": "8192x8192",
+      "type": "ao",
+      "uri": "umphfdgdy_8K_AO.exr"
+    },
+    {
+      "averageColor": "#A4A4A4",
+      "bitDepth": 8,
+      "colorSpace": "sRGB",
+      "contentLength": 32274878,
+      "maxIntensity": 255,
+      "mimeType": "image/jpeg",
+      "minIntensity": 49,
+      "name": "AO",
+      "physicalSize": "1x1",
+      "resolution": "8192x8192",
+      "type": "ao",
+      "uri": "umphfdgdy_8K_AO.jpg"
+    },
+    {
+      "averageColor": "#35321D",
+      "bitDepth": 16,
+      "colorSpace": "sRGB",
+      "contentLength": 248077615,
+      "maxIntensity": 103,
+      "mimeType": "image/x-exr",
+      "minIntensity": 0,
+      "name": "Basecolor",
+      "physicalSize": "1x1",
+      "resolution": "8192x8192",
+      "type": "basecolor",
+      "uri": "umphfdgdy_8K_Basecolor.exr"
+    },
+    {
+      "averageColor": "#35321D",
+      "bitDepth": 8,
+      "colorSpace": "sRGB",
+      "contentLength": 37537545,
+      "maxIntensity": 103,
+      "mimeType": "image/jpeg",
+      "minIntensity": 0,
+      "name": "Basecolor",
+      "physicalSize": "1x1",
+      "resolution": "8192x8192",
+      "type": "basecolor",
+      "uri": "umphfdgdy_8K_Basecolor.jpg"
+    },
+    {
+      "averageColor": "#808080",
+      "bitDepth": 32,
+      "colorSpace": "Linear",
+      "contentLength": 178842081,
+      "maxIntensity": 255,
+      "mimeType": "image/x-exr",
+      "minIntensity": 0,
+      "name": "Bump",
+      "physicalSize": "1x1",
+      "resolution": "8192x8192",
+      "type": "bump",
+      "uri": "umphfdgdy_8K_Bump.exr"
+    },
+    {
+      "averageColor": "#808080",
+      "bitDepth": 8,
+      "colorSpace": "Linear",
+      "contentLength": 14903999,
+      "maxIntensity": 255,
+      "mimeType": "image/jpeg",
+      "minIntensity": 0,
+      "name": "Bump",
+      "physicalSize": "1x1",
+      "resolution": "8192x8192",
+      "type": "bump",
+      "uri": "umphfdgdy_8K_Bump.jpg"
+    },
+    {
+      "averageColor": "#FFFFFF",
+      "bitDepth": 32,
+      "colorSpace": "sRGB",
+      "contentLength": 204535182,
+      "maxIntensity": 255,
+      "mimeType": "image/x-exr",
+      "minIntensity": 255,
+      "name": "Cavity",
+      "physicalSize": "1x1",
+      "resolution": "8192x8192",
+      "type": "cavity",
+      "uri": "umphfdgdy_8K_Cavity.exr"
+    },
+    {
+      "averageColor": "#FFFFFF",
+      "bitDepth": 8,
+      "colorSpace": "sRGB",
+      "contentLength": 44090359,
+      "maxIntensity": 255,
+      "mimeType": "image/jpeg",
+      "minIntensity": 255,
+      "name": "Cavity",
+      "physicalSize": "1x1",
+      "resolution": "8192x8192",
+      "type": "cavity",
+      "uri": "umphfdgdy_8K_Cavity.jpg"
+    },
+    {
+      "averageColor": "#8F8F8F",
+      "bitDepth": 32,
+      "colorSpace": "Linear",
+      "contentLength": 258981870,
+      "maxIntensity": 209,
+      "mimeType": "image/x-exr",
+      "minIntensity": 129,
+      "name": "Displacement",
+      "physicalSize": "1x1",
+      "resolution": "8192x8192",
+      "type": "displacement",
+      "uri": "umphfdgdy_8K_Displacement.exr"
+    },
+    {
+      "averageColor": "#8F8F8F",
+      "bitDepth": 8,
+      "colorSpace": "Linear",
+      "contentLength": 5018027,
+      "maxIntensity": 209,
+      "mimeType": "image/jpeg",
+      "minIntensity": 129,
+      "name": "Displacement",
+      "physicalSize": "1x1",
+      "resolution": "8192x8192",
+      "type": "displacement",
+      "uri": "umphfdgdy_8K_Displacement.jpg"
+    },
+    {
+      "averageColor": "#C8C8C8",
+      "bitDepth": 32,
+      "colorSpace": "Linear",
+      "contentLength": 129028031,
+      "maxIntensity": 255,
+      "mimeType": "image/x-exr",
+      "minIntensity": 102,
+      "name": "Gloss",
+      "physicalSize": "1x1",
+      "resolution": "8192x8192",
+      "type": "gloss",
+      "uri": "umphfdgdy_8K_Gloss.exr"
+    },
+    {
+      "averageColor": "#C8C8C8",
+      "bitDepth": 8,
+      "colorSpace": "Linear",
+      "contentLength": 28313776,
+      "maxIntensity": 255,
+      "mimeType": "image/jpeg",
+      "minIntensity": 102,
+      "name": "Gloss",
+      "physicalSize": "1x1",
+      "resolution": "8192x8192",
+      "type": "gloss",
+      "uri": "umphfdgdy_8K_Gloss.jpg"
+    },
+    {
+      "averageColor": "#8281E8",
+      "bitDepth": 16,
+      "colorSpace": "Linear",
+      "contentLength": 211380507,
+      "maxIntensity": 217,
+      "mimeType": "image/x-exr",
+      "minIntensity": 60,
+      "name": "Normal",
+      "physicalSize": "1x1",
+      "resolution": "8192x8192",
+      "type": "normal",
+      "uri": "umphfdgdy_8K_Normal.exr"
+    },
+    {
+      "averageColor": "#8281E8",
+      "bitDepth": 8,
+      "colorSpace": "Linear",
+      "contentLength": 73259534,
+      "maxIntensity": 217,
+      "mimeType": "image/jpeg",
+      "minIntensity": 60,
+      "name": "Normal",
+      "physicalSize": "1x1",
+      "resolution": "8192x8192",
+      "type": "normal",
+      "uri": "umphfdgdy_8K_Normal.jpg"
+    },
+    {
+      "averageColor": "#373737",
+      "bitDepth": 32,
+      "colorSpace": "Linear",
+      "contentLength": 109051951,
+      "maxIntensity": 153,
+      "mimeType": "image/x-exr",
+      "minIntensity": 0,
+      "name": "Roughness",
+      "physicalSize": "1x1",
+      "resolution": "8192x8192",
+      "type": "roughness",
+      "uri": "umphfdgdy_8K_Roughness.exr"
+    },
+    {
+      "averageColor": "#373737",
+      "bitDepth": 8,
+      "colorSpace": "Linear",
+      "contentLength": 29027861,
+      "maxIntensity": 153,
+      "mimeType": "image/jpeg",
+      "minIntensity": 0,
+      "name": "Roughness",
+      "physicalSize": "1x1",
+      "resolution": "8192x8192",
+      "type": "roughness",
+      "uri": "umphfdgdy_8K_Roughness.jpg"
+    },
+    {
+      "averageColor": "#383838",
+      "bitDepth": 16,
+      "colorSpace": "sRGB",
+      "contentLength": 226875119,
+      "maxIntensity": 56,
+      "mimeType": "image/x-exr",
+      "minIntensity": 56,
+      "name": "Specular",
+      "physicalSize": "1x1",
+      "resolution": "8192x8192",
+      "type": "specular",
+      "uri": "umphfdgdy_8K_Specular.exr"
+    },
+    {
+      "averageColor": "#383838",
+      "bitDepth": 8,
+      "colorSpace": "sRGB",
+      "contentLength": 26519491,
+      "maxIntensity": 56,
+      "mimeType": "image/jpeg",
+      "minIntensity": 56,
+      "name": "Specular",
+      "physicalSize": "1x1",
+      "resolution": "8192x8192",
+      "type": "specular",
+      "uri": "umphfdgdy_8K_Specular.jpg"
+    }
+  ],
+  "meta": [
+    {
+      "key": "scanArea",
+      "name": "Scan Area",
+      "value": "1x1 m"
+    },
+    {
+      "key": "height",
+      "name": "Height",
+      "value": "0.063 m"
+    },
+    {
+      "key": "tileable",
+      "name": "Tileable",
+      "value": true
+    },
+    {
+      "key": "tiling_directions",
+      "name": "Tiling Directions",
+      "value": [
+        "x",
+        "y"
+      ]
+    },
+    {
+      "key": "texelDensity",
+      "name": "Texel Density",
+      "value": "8192 px/m"
+    },
+    {
+      "key": "calibration",
+      "name": "Calibration",
+      "value": "GretagMacbeth ColorChecker Color Rendition Chart"
+    },
+    {
+      "key": "scanner",
+      "name": "Scanner",
+      "value": "MKX"
+    }
+  ],
+  "models": [],
+  "name": "Mossy Swamp Ground",
+  "pack": {
+    "_id": "wetland",
+    "name": "Wetland"
+  },
+  "physicalSize": null,
+  "points": 2,
+  "previews": {
+    "images": [
+      {
+        "contentLength": 283694,
+        "resolution": "360x360",
+        "tags": [
+          "thumb"
+        ],
+        "uri": "umphfdgdy_Grid_360.png"
+      },
+      {
+        "contentLength": 385920,
+        "resolution": "420x420",
+        "tags": [
+          "thumb"
+        ],
+        "uri": "umphfdgdy_Grid_420.png"
+      },
+      {
+        "contentLength": 1091446,
+        "resolution": "720x720",
+        "tags": [
+          "thumb",
+          "retina"
+        ],
+        "uri": "umphfdgdy_Grid_720.png"
+      },
+      {
+        "contentLength": 1465328,
+        "resolution": "840x840",
+        "tags": [
+          "thumb",
+          "retina"
+        ],
+        "uri": "umphfdgdy_Grid_840.png"
+      },
+      {
+        "contentLength": 3268264,
+        "resolution": "1440x810",
+        "tags": [
+          "preview",
+          "clay"
+        ],
+        "uri": "umphfdgdy_PopupClay_1440.png"
+      },
+      {
+        "contentLength": 5727307,
+        "resolution": "1920x1080",
+        "tags": [
+          "preview",
+          "clay"
+        ],
+        "uri": "umphfdgdy_PopupClay_1920.png"
+      },
+      {
+        "contentLength": 12402600,
+        "resolution": "2880x1620",
+        "tags": [
+          "preview",
+          "clay",
+          "retina"
+        ],
+        "uri": "umphfdgdy_PopupClay_2880.png"
+      },
+      {
+        "contentLength": 21091387,
+        "resolution": "3840x2160",
+        "tags": [
+          "preview",
+          "clay",
+          "retina"
+        ],
+        "uri": "umphfdgdy_PopupClay_3840.png"
+      },
+      {
+        "contentLength": 3133930,
+        "resolution": "1440x810",
+        "tags": [
+          "preview",
+          "tiled"
+        ],
+        "uri": "umphfdgdy_PopupTiled_1440.png"
+      },
+      {
+        "contentLength": 5602839,
+        "resolution": "1920x1080",
+        "tags": [
+          "preview",
+          "tiled"
+        ],
+        "uri": "umphfdgdy_PopupTiled_1920.png"
+      },
+      {
+        "contentLength": 12399125,
+        "resolution": "2880x1620",
+        "tags": [
+          "preview",
+          "tiled",
+          "retina"
+        ],
+        "uri": "umphfdgdy_PopupTiled_2880.png"
+      },
+      {
+        "contentLength": 21681827,
+        "resolution": "3840x2160",
+        "tags": [
+          "preview",
+          "tiled",
+          "retina"
+        ],
+        "uri": "umphfdgdy_PopupTiled_3840.png"
+      },
+      {
+        "contentLength": 3134848,
+        "resolution": "1440x810",
+        "tags": [
+          "preview"
+        ],
+        "uri": "umphfdgdy_Popup_1440.png"
+      },
+      {
+        "contentLength": 5576205,
+        "resolution": "1920x1080",
+        "tags": [
+          "preview"
+        ],
+        "uri": "umphfdgdy_Popup_1920.png"
+      },
+      {
+        "contentLength": 12275911,
+        "resolution": "2880x1620",
+        "tags": [
+          "preview",
+          "retina"
+        ],
+        "uri": "umphfdgdy_Popup_2880.png"
+      },
+      {
+        "contentLength": 21256337,
+        "resolution": "3840x2160",
+        "tags": [
+          "preview",
+          "retina"
+        ],
+        "uri": "umphfdgdy_Popup_3840.png"
+      }
+    ],
+    "relativeSize": "1x1",
+    "scaleReferences": []
+  },
+  "process_date": "2024-04-17 00:50:46",
+  "properties": [],
+  "referencePreviews": {
+    "maps": [],
+    "models": []
+  },
+  "references": [],
+  "revised": false,
+  "revision": 0,
+  "semanticTags": {
+    "asset_type": "surface",
+    "color": [
+      "Green"
+    ],
+    "contains": [
+      "Stone",
+      "Rock",
+      "moss",
+      "Water",
+      "Swamp",
+      "grass",
+      "leaves"
+    ],
+    "country": "Sweden",
+    "descriptive": [
+      "Wet",
+      "Mossy",
+      "Damp",
+      "Dirty",
+      "drenched",
+      "waterlogged"
+    ],
+    "environment": [
+      "forest biome"
+    ],
+    "industry": [
+      "archviz",
+      "games",
+      "VFX"
+    ],
+    "interior_exterior": [
+      "exterior"
+    ],
+    "locations": {
+      "Europe": {
+        "Sweden": {}
+      }
+    },
+    "maxSize": 1,
+    "minSize": 1,
+    "name": "Mossy Swamp Ground",
+    "region": "Europe",
+    "state": [
+      "old"
+    ],
+    "subject_matter": "nature",
+    "theme": [
+      "River",
+      "Creek",
+      "Swamps",
+      "Forest",
+      "waterways",
+      "ponds",
+      "lakes",
+      "Ground",
+      "marshes"
+    ]
+  },
+  "tags": [
+    "green",
+    "forest",
+    "river",
+    "creek",
+    "swamps",
+    "ozarks",
+    "stone",
+    "rock",
+    "moss",
+    "water",
+    "swamp",
+    "wet",
+    "mossy",
+    "damp",
+    "dirty"
+  ],
+  "texelDensity": 8192,
+  "texture_type": "basic",
+  "ue_plugin_archives": [
+    {
+      "contentLength": 283474436,
+      "gltfVersion": "2.0",
+      "tier": 0,
+      "type": "gltf",
+      "uri": "ue_plugin_archives/tier_0/umphfdgdy_tier_0.zip",
+      "version": 1
+    },
+    {
+      "contentLength": 92862801,
+      "gltfVersion": "2.0",
+      "tier": 1,
+      "type": "gltf",
+      "uri": "ue_plugin_archives/tier_1/umphfdgdy_tier_1.zip",
+      "version": 1
+    },
+    {
+      "contentLength": 24557210,
+      "gltfVersion": "2.0",
+      "tier": 2,
+      "type": "gltf",
+      "uri": "ue_plugin_archives/tier_2/umphfdgdy_tier_2.zip",
+      "version": 1
+    },
+    {
+      "contentLength": 2433913,
+      "gltfVersion": "2.0",
+      "tier": 3,
+      "type": "gltf",
+      "uri": "ue_plugin_archives/tier_3/umphfdgdy_tier_3.zip",
+      "version": 1
+    }
+  ],
+  "version": 2
+}

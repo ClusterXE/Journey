@@ -1,0 +1,424 @@
+{
+    "averageColor": "#808080",
+    "categories": [
+        "atlas",
+        "plants",
+        "jungle"
+    ],
+    "environment": {
+        "biome": "undefined",
+        "region": "Scandinavia"
+    },
+    "id": "shqjedki2",
+    "meta": [
+        {
+            "key": "scanArea",
+            "name": "Scan Area",
+            "value": "0.25x0.25 m"
+        },
+        {
+            "key": "height",
+            "name": "Height",
+            "value": "0.011 m"
+        },
+        {
+            "key": "tileable",
+            "name": "Tileable",
+            "value": false
+        },
+        {
+            "key": "texelDensity",
+            "name": "Texel Density",
+            "value": "16384 px/m"
+        },
+        {
+            "key": "calibration",
+            "name": "Calibration",
+            "value": "X-Rite ColorChecker Classic"
+        },
+        {
+            "key": "scanner",
+            "name": "Scanner",
+            "value": "SEM-MKII 4-3"
+        }
+    ],
+    "name": "Alpine Ladys Mantel",
+    "points": 1,
+    "previews": {
+        "images": [
+            {
+                "contentLength": 153240,
+                "resolution": "840x840",
+                "uri": "shqjedki2_Grid_840.png",
+                "tags": [
+                    "thumb",
+                    "retina"
+                ]
+            },
+            {
+                "contentLength": 465301,
+                "resolution": "1760x1760",
+                "uri": "shqjedki2_Popup_1760.png",
+                "tags": [
+                    "preview",
+                    "retina"
+                ]
+            }
+        ],
+        "relativeSize": "1x1"
+    },
+    "properties": [],
+    "tags": [
+        "green",
+        "leaf",
+        "archviz"
+    ],
+    "version": 2,
+    "maps": [
+        {
+            "averageColor": "#0A0A0A",
+            "colorSpace": "Linear",
+            "maxIntensity": 255,
+            "minIntensity": 0,
+            "name": "Opacity",
+            "type": "opacity",
+            "physicalSize": "0.25x0.25",
+            "resolution": "4096x4096",
+            "bitDepth": 32,
+            "mimeType": "image/x-exr",
+            "uri": "shqjedki2_4K_Opacity.exr"
+        },
+        {
+            "averageColor": "#0A0A0A",
+            "colorSpace": "Linear",
+            "maxIntensity": 255,
+            "minIntensity": 0,
+            "name": "Opacity",
+            "type": "opacity",
+            "physicalSize": "0.25x0.25",
+            "resolution": "4096x4096",
+            "bitDepth": 8,
+            "mimeType": "image/jpeg",
+            "uri": "shqjedki2_4K_Opacity.jpg"
+        },
+        {
+            "averageColor": "#8181FC",
+            "colorSpace": "Linear",
+            "maxIntensity": 182,
+            "minIntensity": 126,
+            "name": "Normal",
+            "type": "normal",
+            "physicalSize": "0.25x0.25",
+            "resolution": "4096x4096",
+            "bitDepth": 16,
+            "mimeType": "image/x-exr",
+            "uri": "shqjedki2_4K_Normal.exr"
+        },
+        {
+            "averageColor": "#8181FC",
+            "colorSpace": "Linear",
+            "maxIntensity": 182,
+            "minIntensity": 126,
+            "name": "Normal",
+            "type": "normal",
+            "physicalSize": "0.25x0.25",
+            "resolution": "4096x4096",
+            "bitDepth": 8,
+            "mimeType": "image/jpeg",
+            "uri": "shqjedki2_4K_Normal.jpg"
+        },
+        {
+            "averageColor": "#808080",
+            "colorSpace": "Linear",
+            "maxIntensity": 255,
+            "minIntensity": 0,
+            "name": "Bump",
+            "type": "bump",
+            "physicalSize": "0.25x0.25",
+            "resolution": "4096x4096",
+            "bitDepth": 32,
+            "mimeType": "image/x-exr",
+            "uri": "shqjedki2_4K_Bump.exr"
+        },
+        {
+            "averageColor": "#808080",
+            "colorSpace": "Linear",
+            "maxIntensity": 255,
+            "minIntensity": 0,
+            "name": "Bump",
+            "type": "bump",
+            "physicalSize": "0.25x0.25",
+            "resolution": "4096x4096",
+            "bitDepth": 8,
+            "mimeType": "image/jpeg",
+            "uri": "shqjedki2_4K_Bump.jpg"
+        },
+        {
+            "averageColor": "#1F1F1F",
+            "colorSpace": "Linear",
+            "maxIntensity": 50,
+            "minIntensity": 20,
+            "name": "Gloss",
+            "type": "gloss",
+            "physicalSize": "0.25x0.25",
+            "resolution": "4096x4096",
+            "bitDepth": 32,
+            "mimeType": "image/x-exr",
+            "uri": "shqjedki2_4K_Gloss.exr"
+        },
+        {
+            "averageColor": "#1F1F1F",
+            "colorSpace": "Linear",
+            "maxIntensity": 50,
+            "minIntensity": 20,
+            "name": "Gloss",
+            "type": "gloss",
+            "physicalSize": "0.25x0.25",
+            "resolution": "4096x4096",
+            "bitDepth": 8,
+            "mimeType": "image/jpeg",
+            "uri": "shqjedki2_4K_Gloss.jpg"
+        },
+        {
+            "averageColor": "#7E7E7E",
+            "colorSpace": "Linear",
+            "maxIntensity": 159,
+            "minIntensity": 101,
+            "name": "Displacement",
+            "type": "displacement",
+            "physicalSize": "0.25x0.25",
+            "resolution": "4096x4096",
+            "bitDepth": 32,
+            "mimeType": "image/x-exr",
+            "uri": "shqjedki2_4K_Displacement.exr"
+        },
+        {
+            "averageColor": "#7E7E7E",
+            "colorSpace": "Linear",
+            "maxIntensity": 159,
+            "minIntensity": 101,
+            "name": "Displacement",
+            "type": "displacement",
+            "physicalSize": "0.25x0.25",
+            "resolution": "4096x4096",
+            "bitDepth": 8,
+            "mimeType": "image/jpeg",
+            "uri": "shqjedki2_4K_Displacement.jpg"
+        },
+        {
+            "averageColor": "#FDFDFD",
+            "colorSpace": "sRGB",
+            "maxIntensity": 255,
+            "minIntensity": 218,
+            "name": "AO",
+            "type": "ao",
+            "physicalSize": "0.25x0.25",
+            "resolution": "4096x4096",
+            "bitDepth": 32,
+            "mimeType": "image/x-exr",
+            "uri": "shqjedki2_4K_AO.exr"
+        },
+        {
+            "averageColor": "#FDFDFD",
+            "colorSpace": "sRGB",
+            "maxIntensity": 255,
+            "minIntensity": 218,
+            "name": "AO",
+            "type": "ao",
+            "physicalSize": "0.25x0.25",
+            "resolution": "4096x4096",
+            "bitDepth": 8,
+            "mimeType": "image/jpeg",
+            "uri": "shqjedki2_4K_AO.jpg"
+        },
+        {
+            "averageColor": "#E0E0E0",
+            "colorSpace": "Linear",
+            "maxIntensity": 235,
+            "minIntensity": 205,
+            "name": "Roughness",
+            "type": "roughness",
+            "physicalSize": "0.25x0.25",
+            "resolution": "4096x4096",
+            "bitDepth": 32,
+            "mimeType": "image/x-exr",
+            "uri": "shqjedki2_4K_Roughness.exr"
+        },
+        {
+            "averageColor": "#E0E0E0",
+            "colorSpace": "Linear",
+            "maxIntensity": 235,
+            "minIntensity": 205,
+            "name": "Roughness",
+            "type": "roughness",
+            "physicalSize": "0.25x0.25",
+            "resolution": "4096x4096",
+            "bitDepth": 8,
+            "mimeType": "image/jpeg",
+            "uri": "shqjedki2_4K_Roughness.jpg"
+        },
+        {
+            "averageColor": "#FCFCFC",
+            "colorSpace": "sRGB",
+            "maxIntensity": 255,
+            "minIntensity": 215,
+            "name": "Cavity",
+            "type": "cavity",
+            "physicalSize": "0.25x0.25",
+            "resolution": "4096x4096",
+            "bitDepth": 32,
+            "mimeType": "image/x-exr",
+            "uri": "shqjedki2_4K_Cavity.exr"
+        },
+        {
+            "averageColor": "#FCFCFC",
+            "colorSpace": "sRGB",
+            "maxIntensity": 255,
+            "minIntensity": 215,
+            "name": "Cavity",
+            "type": "cavity",
+            "physicalSize": "0.25x0.25",
+            "resolution": "4096x4096",
+            "bitDepth": 8,
+            "mimeType": "image/jpeg",
+            "uri": "shqjedki2_4K_Cavity.jpg"
+        },
+        {
+            "averageColor": "#373737",
+            "colorSpace": "sRGB",
+            "maxIntensity": 47.3,
+            "minIntensity": 56.1,
+            "name": "Specular",
+            "type": "specular",
+            "physicalSize": "0.25x0.25",
+            "resolution": "4096x4096",
+            "bitDepth": 16,
+            "mimeType": "image/x-exr",
+            "uri": "shqjedki2_4K_Specular.exr"
+        },
+        {
+            "averageColor": "#373737",
+            "colorSpace": "sRGB",
+            "maxIntensity": 47.3,
+            "minIntensity": 56.1,
+            "name": "Specular",
+            "type": "specular",
+            "physicalSize": "0.25x0.25",
+            "resolution": "4096x4096",
+            "bitDepth": 8,
+            "mimeType": "image/jpeg",
+            "uri": "shqjedki2_4K_Specular.jpg"
+        },
+        {
+            "averageColor": "#977B3A",
+            "colorSpace": "sRGB",
+            "maxIntensity": 182,
+            "minIntensity": 65,
+            "name": "Translucency",
+            "type": "translucency",
+            "physicalSize": "0.25x0.25",
+            "resolution": "4096x4096",
+            "bitDepth": 16,
+            "mimeType": "image/x-exr",
+            "uri": "shqjedki2_4K_Translucency.exr"
+        },
+        {
+            "averageColor": "#977B3A",
+            "colorSpace": "sRGB",
+            "maxIntensity": 182,
+            "minIntensity": 65,
+            "name": "Translucency",
+            "type": "translucency",
+            "physicalSize": "0.25x0.25",
+            "resolution": "4096x4096",
+            "bitDepth": 8,
+            "mimeType": "image/jpeg",
+            "uri": "shqjedki2_4K_Translucency.jpg"
+        },
+        {
+            "averageColor": "#A78D3C",
+            "colorSpace": "sRGB",
+            "maxIntensity": 196,
+            "minIntensity": 58,
+            "name": "Albedo",
+            "type": "albedo",
+            "physicalSize": "0.25x0.25",
+            "resolution": "4096x4096",
+            "bitDepth": 16,
+            "mimeType": "image/x-exr",
+            "uri": "shqjedki2_4K_Albedo.exr"
+        },
+        {
+            "averageColor": "#A78D3C",
+            "colorSpace": "sRGB",
+            "maxIntensity": 196,
+            "minIntensity": 58,
+            "name": "Albedo",
+            "type": "albedo",
+            "physicalSize": "0.25x0.25",
+            "resolution": "4096x4096",
+            "bitDepth": 8,
+            "mimeType": "image/jpeg",
+            "uri": "shqjedki2_4K_Albedo.jpg"
+        }
+    ],
+    "texelDensity": 16384,
+    "physicalSize": "0.25x0.25",
+    "displacementScale": 1.199028,
+    "displacementBias": 0.36021,
+    "displacementCalibrationAccuracy": 0.883383,
+    "process_date": "2024-04-17 15:07:08",
+    "texture_type": "basic",
+    "highest_available_res": 4096,
+    "models": [],
+    "semanticTags": {
+        "minSize": 0.25,
+        "name": "Alpine Ladys Mantel",
+        "subject_matter": "nature",
+        "color": [
+            "green"
+        ],
+        "industry": [
+            "archviz",
+            "games",
+            "VFX"
+        ],
+        "contains": [
+            "flowers",
+            "stems"
+        ],
+        "state": [
+            "old",
+            "damaged"
+        ],
+        "locations": {},
+        "environment": [
+            "forest biome",
+            "grassland biome",
+            "rural"
+        ],
+        "interior_exterior": [],
+        "theme": [
+            "healthy",
+            " fresh",
+            " drying",
+            " perennial"
+        ],
+        "latin_name": "Alchemilla alpina",
+        "maxSize": 0.25,
+        "architectural_style": {},
+        "resolution": 4096,
+        "asset_type": "atlas",
+        "orientation": []
+    },
+    "assetCategories": {
+        "atlas": {
+            "plant": {
+                "flower": {},
+                "stem": {}
+            }
+        }
+    },
+    "pack": null,
+    "comp_version": 1
+}

@@ -1,0 +1,215 @@
+{
+  "asset": {
+    "generator": "QX Asset Compiler",
+    "version": "2.0"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "nodes": [
+        0
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "mesh": 0,
+      "name": "xdgkaaj_LOD3_TIER3_000",
+      "rotation": [
+        0.7071068286895752,
+        0,
+        0,
+        0.7071068286895752
+      ],
+      "scale": [
+        0.009999999776482582,
+        0.009999999776482582,
+        0.009999999776482582
+      ]
+    }
+  ],
+  "materials": [
+    {
+      "name": "MI_xdgkaaj",
+      "doubleSided": true,
+      "alphaMode": "OPAQUE",
+      "pbrMetallicRoughness": {
+        "metallicFactor": 1.0,
+        "roughnessFactor": 1.0,
+        "baseColorTexture": {
+          "index": 0,
+          "texCoord": 0
+        },
+        "metallicRoughnessTexture": {
+          "index": 2,
+          "texCoord": 0
+        }
+      },
+      "normalTexture": {
+        "index": 1,
+        "texCoord": 0
+      },
+      "occlusionTexture": {
+        "index": 2,
+        "texCoord": 0,
+        "strength": 1.0
+      }
+    }
+  ],
+  "meshes": [
+    {
+      "name": "xdgkaaj_LOD3_TIER3_000",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 1,
+            "TEXCOORD_0": 2,
+            "NORMAL": 3
+          },
+          "indices": 0,
+          "material": 0
+        }
+      ]
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 0,
+      "componentType": 5123,
+      "count": 8334,
+      "type": "SCALAR",
+      "min": [
+        0
+      ],
+      "max": [
+        8333
+      ]
+    },
+    {
+      "bufferView": 1,
+      "componentType": 5126,
+      "count": 8334,
+      "type": "VEC3",
+      "min": [
+        -18.64980125427246,
+        -10.231340408325195,
+        -67.68427276611328
+      ],
+      "max": [
+        18.06630516052246,
+        13.350788116455078,
+        0.36322927474975586
+      ]
+    },
+    {
+      "bufferView": 2,
+      "componentType": 5126,
+      "count": 8334,
+      "type": "VEC2",
+      "min": [
+        0.010533000342547894,
+        0.008149981498718262
+      ],
+      "max": [
+        0.9941099882125854,
+        0.9934390187263489
+      ]
+    },
+    {
+      "bufferView": 3,
+      "componentType": 5126,
+      "count": 8334,
+      "type": "VEC3",
+      "min": [
+        -0.9967485666275024,
+        -0.9998655319213867,
+        -0.9969292283058167
+      ],
+      "max": [
+        0.9992442727088928,
+        0.9989951252937317,
+        0.9992908239364624
+      ]
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteLength": 16668,
+      "target": 34963
+    },
+    {
+      "buffer": 0,
+      "byteLength": 100008,
+      "target": 34962,
+      "byteOffset": 16668
+    },
+    {
+      "buffer": 0,
+      "byteLength": 66672,
+      "target": 34962,
+      "byteOffset": 116676
+    },
+    {
+      "buffer": 0,
+      "byteLength": 100008,
+      "target": 34962,
+      "byteOffset": 183348
+    }
+  ],
+  "buffers": [
+    {
+      "byteLength": 283356,
+      "uri": "SM_xdgkaaj_tier_3_data.bin",
+      "name": "main_buffer"
+    }
+  ],
+  "images": [
+    {
+      "mimeType": "image/png",
+      "name": "T_xdgkaaj_1k_B",
+      "uri": "Textures/T_xdgkaaj_1k_B.png"
+    },
+    {
+      "mimeType": "image/png",
+      "name": "T_xdgkaaj_1k_N",
+      "uri": "Textures/T_xdgkaaj_1k_N.png"
+    },
+    {
+      "mimeType": "image/png",
+      "name": "T_xdgkaaj_1k_ORM",
+      "uri": "Textures/T_xdgkaaj_1k_ORM.png",
+      "extras": {
+        "compression": "mask"
+      }
+    }
+  ],
+  "textures": [
+    {
+      "sampler": 0,
+      "source": 0
+    },
+    {
+      "sampler": 0,
+      "source": 1
+    },
+    {
+      "sampler": 0,
+      "source": 2
+    }
+  ],
+  "samplers": [
+    {
+      "magFilter": 9729,
+      "minFilter": 9987
+    }
+  ],
+  "extras": {
+    "tier": 3,
+    "asset_id": "xdgkaaj",
+    "asset_type": "3d asset",
+    "name": "xdgkaaj",
+    "resolution": "1024x1024",
+    "megacans_gltf_version": 2
+  }
+}

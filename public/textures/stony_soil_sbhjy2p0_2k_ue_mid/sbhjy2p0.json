@@ -1,0 +1,556 @@
+{
+  "assetCategories": {
+    "surface": {
+      "soil": {
+        "sandy": {}
+      }
+    }
+  },
+  "averageColor": "#695133",
+  "categories": [
+    "surface",
+    "ground",
+    "stone"
+  ],
+  "comp_version": 1,
+  "displacementBias": 0.44457,
+  "displacementCalibrationAccuracy": 0.983869,
+  "displacementScale": 1.242264,
+  "environment": {
+    "biome": "mediterranean-forest",
+    "region": "Southeast Asia"
+  },
+  "highest_available_res": 4096,
+  "id": "sbhjy2p0",
+  "json": {
+    "contentLength": 12197,
+    "uri": "sbhjy2p0.json"
+  },
+  "maps": [
+    {
+      "averageColor": "#BEBEBE",
+      "bitDepth": 32,
+      "colorSpace": "sRGB",
+      "contentLength": 57823355,
+      "maxIntensity": 255,
+      "mimeType": "image/x-exr",
+      "minIntensity": 150,
+      "name": "AO",
+      "physicalSize": "0.39x0.39",
+      "resolution": "4096x4096",
+      "type": "ao",
+      "uri": "sbhjy2p0_4K_AO.exr"
+    },
+    {
+      "averageColor": "#BEBEBE",
+      "bitDepth": 8,
+      "colorSpace": "sRGB",
+      "contentLength": 5630929,
+      "maxIntensity": 255,
+      "mimeType": "image/jpeg",
+      "minIntensity": 150,
+      "name": "AO",
+      "physicalSize": "0.39x0.39",
+      "resolution": "4096x4096",
+      "type": "ao",
+      "uri": "sbhjy2p0_4K_AO.jpg"
+    },
+    {
+      "averageColor": "#695133",
+      "bitDepth": 16,
+      "colorSpace": "sRGB",
+      "contentLength": 64848643,
+      "maxIntensity": 117,
+      "mimeType": "image/x-exr",
+      "minIntensity": 50,
+      "name": "Basecolor",
+      "physicalSize": "0.39x0.39",
+      "resolution": "4096x4096",
+      "type": "basecolor",
+      "uri": "sbhjy2p0_4K_Basecolor.exr"
+    },
+    {
+      "averageColor": "#695133",
+      "bitDepth": 8,
+      "colorSpace": "sRGB",
+      "contentLength": 5155135,
+      "maxIntensity": 117,
+      "mimeType": "image/jpeg",
+      "minIntensity": 50,
+      "name": "Basecolor",
+      "physicalSize": "0.39x0.39",
+      "resolution": "4096x4096",
+      "type": "basecolor",
+      "uri": "sbhjy2p0_4K_Basecolor.jpg"
+    },
+    {
+      "averageColor": "#808080",
+      "bitDepth": 32,
+      "colorSpace": "Linear",
+      "contentLength": 56027581,
+      "maxIntensity": 158,
+      "mimeType": "image/x-exr",
+      "minIntensity": 99,
+      "name": "Bump",
+      "physicalSize": "0.39x0.39",
+      "resolution": "4096x4096",
+      "type": "bump",
+      "uri": "sbhjy2p0_4K_Bump.exr"
+    },
+    {
+      "averageColor": "#808080",
+      "bitDepth": 8,
+      "colorSpace": "Linear",
+      "contentLength": 3124921,
+      "maxIntensity": 158,
+      "mimeType": "image/jpeg",
+      "minIntensity": 99,
+      "name": "Bump",
+      "physicalSize": "0.39x0.39",
+      "resolution": "4096x4096",
+      "type": "bump",
+      "uri": "sbhjy2p0_4K_Bump.jpg"
+    },
+    {
+      "averageColor": "#D4D4D4",
+      "bitDepth": 32,
+      "colorSpace": "sRGB",
+      "contentLength": 58083474,
+      "maxIntensity": 255,
+      "mimeType": "image/x-exr",
+      "minIntensity": 0,
+      "name": "Cavity",
+      "physicalSize": "0.39x0.39",
+      "resolution": "4096x4096",
+      "type": "cavity",
+      "uri": "sbhjy2p0_4K_Cavity.exr"
+    },
+    {
+      "averageColor": "#D4D4D4",
+      "bitDepth": 8,
+      "colorSpace": "sRGB",
+      "contentLength": 5565914,
+      "maxIntensity": 255,
+      "mimeType": "image/jpeg",
+      "minIntensity": 0,
+      "name": "Cavity",
+      "physicalSize": "0.39x0.39",
+      "resolution": "4096x4096",
+      "type": "cavity",
+      "uri": "sbhjy2p0_4K_Cavity.jpg"
+    },
+    {
+      "averageColor": "#808080",
+      "bitDepth": 32,
+      "colorSpace": "Linear",
+      "contentLength": 66486085,
+      "maxIntensity": 159,
+      "mimeType": "image/x-exr",
+      "minIntensity": 97,
+      "name": "Displacement",
+      "physicalSize": "0.39x0.39",
+      "resolution": "4096x4096",
+      "type": "displacement",
+      "uri": "sbhjy2p0_4K_Displacement.exr"
+    },
+    {
+      "averageColor": "#808080",
+      "bitDepth": 8,
+      "colorSpace": "Linear",
+      "contentLength": 1675514,
+      "maxIntensity": 159,
+      "mimeType": "image/jpeg",
+      "minIntensity": 97,
+      "name": "Displacement",
+      "physicalSize": "0.39x0.39",
+      "resolution": "4096x4096",
+      "type": "displacement",
+      "uri": "sbhjy2p0_4K_Displacement.jpg"
+    },
+    {
+      "averageColor": "#373737",
+      "bitDepth": 32,
+      "colorSpace": "Linear",
+      "contentLength": 60215571,
+      "maxIntensity": 85,
+      "mimeType": "image/x-exr",
+      "minIntensity": 0,
+      "name": "Gloss",
+      "physicalSize": "0.39x0.39",
+      "resolution": "4096x4096",
+      "type": "gloss",
+      "uri": "sbhjy2p0_4K_Gloss.exr"
+    },
+    {
+      "averageColor": "#373737",
+      "bitDepth": 8,
+      "colorSpace": "Linear",
+      "contentLength": 4462348,
+      "maxIntensity": 85,
+      "mimeType": "image/jpeg",
+      "minIntensity": 0,
+      "name": "Gloss",
+      "physicalSize": "0.39x0.39",
+      "resolution": "4096x4096",
+      "type": "gloss",
+      "uri": "sbhjy2p0_4K_Gloss.jpg"
+    },
+    {
+      "averageColor": "#7F7EF2",
+      "bitDepth": 16,
+      "colorSpace": "Linear",
+      "contentLength": 53034215,
+      "maxIntensity": 182,
+      "mimeType": "image/x-exr",
+      "minIntensity": 97,
+      "name": "Normal",
+      "physicalSize": "0.39x0.39",
+      "resolution": "4096x4096",
+      "type": "normal",
+      "uri": "sbhjy2p0_4K_Normal.exr"
+    },
+    {
+      "averageColor": "#7F7EF2",
+      "bitDepth": 8,
+      "colorSpace": "Linear",
+      "contentLength": 7916954,
+      "maxIntensity": 182,
+      "mimeType": "image/jpeg",
+      "minIntensity": 97,
+      "name": "Normal",
+      "physicalSize": "0.39x0.39",
+      "resolution": "4096x4096",
+      "type": "normal",
+      "uri": "sbhjy2p0_4K_Normal.jpg"
+    },
+    {
+      "averageColor": "#C6C6C6",
+      "bitDepth": 32,
+      "colorSpace": "Linear",
+      "contentLength": 56126888,
+      "maxIntensity": 255,
+      "mimeType": "image/x-exr",
+      "minIntensity": 171,
+      "name": "Roughness",
+      "physicalSize": "0.39x0.39",
+      "resolution": "4096x4096",
+      "type": "roughness",
+      "uri": "sbhjy2p0_4K_Roughness.exr"
+    },
+    {
+      "averageColor": "#C6C6C6",
+      "bitDepth": 8,
+      "colorSpace": "Linear",
+      "contentLength": 4241058,
+      "maxIntensity": 255,
+      "mimeType": "image/jpeg",
+      "minIntensity": 171,
+      "name": "Roughness",
+      "physicalSize": "0.39x0.39",
+      "resolution": "4096x4096",
+      "type": "roughness",
+      "uri": "sbhjy2p0_4K_Roughness.jpg"
+    },
+    {
+      "averageColor": "#2C2C2C",
+      "bitDepth": 16,
+      "colorSpace": "sRGB",
+      "contentLength": 61382839,
+      "maxIntensity": 65,
+      "mimeType": "image/x-exr",
+      "minIntensity": 0,
+      "name": "Specular",
+      "physicalSize": "0.39x0.39",
+      "resolution": "4096x4096",
+      "type": "specular",
+      "uri": "sbhjy2p0_4K_Specular.exr"
+    },
+    {
+      "averageColor": "#2C2C2C",
+      "bitDepth": 8,
+      "colorSpace": "sRGB",
+      "contentLength": 2770340,
+      "maxIntensity": 65,
+      "mimeType": "image/jpeg",
+      "minIntensity": 0,
+      "name": "Specular",
+      "physicalSize": "0.39x0.39",
+      "resolution": "4096x4096",
+      "type": "specular",
+      "uri": "sbhjy2p0_4K_Specular.jpg"
+    }
+  ],
+  "meta": [
+    {
+      "key": "scanArea",
+      "name": "Scan Area",
+      "value": "0.39x0.39 m"
+    },
+    {
+      "key": "height",
+      "name": "Height",
+      "value": "0.049 m"
+    },
+    {
+      "key": "tileable",
+      "name": "Tileable",
+      "value": true
+    },
+    {
+      "key": "texelDensity",
+      "name": "Texel Density",
+      "value": "10468 px/m"
+    },
+    {
+      "key": "calibration",
+      "name": "Calibration",
+      "value": "GretagMacbeth ColorChecker Color Rendition Chart"
+    },
+    {
+      "key": "scanner",
+      "name": "Scanner",
+      "value": "PKM-MKIII 4-3 Surface Adjusted"
+    }
+  ],
+  "models": [],
+  "name": "Stony Soil",
+  "pack": null,
+  "physicalSize": "0.39x0.39",
+  "points": 2,
+  "previews": {
+    "images": [
+      {
+        "contentLength": 256538,
+        "resolution": "360x360",
+        "tags": [
+          "thumb"
+        ],
+        "uri": "sbhjy2p0_Grid_360.png"
+      },
+      {
+        "contentLength": 347255,
+        "resolution": "420x420",
+        "tags": [
+          "thumb"
+        ],
+        "uri": "sbhjy2p0_Grid_420.png"
+      },
+      {
+        "contentLength": 1003135,
+        "resolution": "720x720",
+        "tags": [
+          "thumb",
+          "retina"
+        ],
+        "uri": "sbhjy2p0_Grid_720.png"
+      },
+      {
+        "contentLength": 1359518,
+        "resolution": "840x840",
+        "tags": [
+          "thumb",
+          "retina"
+        ],
+        "uri": "sbhjy2p0_Grid_840.png"
+      },
+      {
+        "contentLength": 3085033,
+        "resolution": "1440x768",
+        "tags": [
+          "preview",
+          "clay"
+        ],
+        "uri": "sbhjy2p0_PopupClay_1440.png"
+      },
+      {
+        "contentLength": 5732361,
+        "resolution": "1920x1080",
+        "tags": [
+          "preview",
+          "clay"
+        ],
+        "uri": "sbhjy2p0_PopupClay_1920.png"
+      },
+      {
+        "contentLength": 12109087,
+        "resolution": "2880x1536",
+        "tags": [
+          "preview",
+          "clay",
+          "retina"
+        ],
+        "uri": "sbhjy2p0_PopupClay_2880.png"
+      },
+      {
+        "contentLength": 23214423,
+        "resolution": "3840x2160",
+        "tags": [
+          "preview",
+          "clay",
+          "retina"
+        ],
+        "uri": "sbhjy2p0_PopupClay_3840.png"
+      },
+      {
+        "contentLength": 3330114,
+        "resolution": "1440x768",
+        "tags": [
+          "preview",
+          "tiled"
+        ],
+        "uri": "sbhjy2p0_PopupTiled_1440.png"
+      },
+      {
+        "contentLength": 6220286,
+        "resolution": "1920x1080",
+        "tags": [
+          "preview",
+          "tiled"
+        ],
+        "uri": "sbhjy2p0_PopupTiled_1920.png"
+      },
+      {
+        "contentLength": 13212282,
+        "resolution": "2880x1536",
+        "tags": [
+          "preview",
+          "tiled",
+          "retina"
+        ],
+        "uri": "sbhjy2p0_PopupTiled_2880.png"
+      },
+      {
+        "contentLength": 24530972,
+        "resolution": "3840x2160",
+        "tags": [
+          "preview",
+          "tiled",
+          "retina"
+        ],
+        "uri": "sbhjy2p0_PopupTiled_3840.png"
+      },
+      {
+        "contentLength": 3311465,
+        "resolution": "1440x768",
+        "tags": [
+          "preview"
+        ],
+        "uri": "sbhjy2p0_Popup_1440.png"
+      },
+      {
+        "contentLength": 6180627,
+        "resolution": "1920x1080",
+        "tags": [
+          "preview"
+        ],
+        "uri": "sbhjy2p0_Popup_1920.png"
+      },
+      {
+        "contentLength": 13101031,
+        "resolution": "2880x1536",
+        "tags": [
+          "preview",
+          "retina"
+        ],
+        "uri": "sbhjy2p0_Popup_2880.png"
+      },
+      {
+        "contentLength": 24451661,
+        "resolution": "3840x2160",
+        "tags": [
+          "preview",
+          "retina"
+        ],
+        "uri": "sbhjy2p0_Popup_3840.png"
+      }
+    ],
+    "relativeSize": "1x1"
+  },
+  "process_date": "2024-04-18 10:23:35",
+  "properties": [],
+  "referencePreviews": {
+    "maps": [],
+    "models": []
+  },
+  "references": [],
+  "revised": false,
+  "semanticTags": {
+    "architectural_style": {},
+    "asset_type": "surface",
+    "color": [
+      "brown",
+      "tan"
+    ],
+    "contains": [
+      "soil",
+      "grass",
+      "stones"
+    ],
+    "environment": [
+      "rural",
+      "grassland biome",
+      "forest biome",
+      "taiga biome"
+    ],
+    "industry": [
+      "archviz",
+      "games",
+      "VFX"
+    ],
+    "interior_exterior": [],
+    "locations": {
+      "Global": {
+        "Global": {}
+      }
+    },
+    "maxSize": 0.39,
+    "minSize": 0.39,
+    "name": "Stony Soil",
+    "orientation": [],
+    "resolution": 4096,
+    "state": [
+      "old"
+    ],
+    "subject_matter": "nature",
+    "theme": [
+      "gravelly",
+      " ground",
+      " rough"
+    ]
+  },
+  "tags": [
+    "brown",
+    "tan",
+    "stoney",
+    "archviz"
+  ],
+  "texelDensity": 10503,
+  "texture_type": "basic",
+  "ue_plugin_archives": [
+    {
+      "contentLength": 86816346,
+      "gltfVersion": "2.0",
+      "tier": 1,
+      "type": "gltf",
+      "uri": "ue_plugin_archives/tier_1/sbhjy2p0_tier_1.zip",
+      "version": 1
+    },
+    {
+      "contentLength": 24304755,
+      "gltfVersion": "2.0",
+      "tier": 2,
+      "type": "gltf",
+      "uri": "ue_plugin_archives/tier_2/sbhjy2p0_tier_2.zip",
+      "version": 1
+    },
+    {
+      "contentLength": 2265229,
+      "gltfVersion": "2.0",
+      "tier": 3,
+      "type": "gltf",
+      "uri": "ue_plugin_archives/tier_3/sbhjy2p0_tier_3.zip",
+      "version": 1
+    }
+  ],
+  "version": 2
+}
