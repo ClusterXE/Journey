@@ -1,3 +1,4 @@
+import { ground } from "./ground";
 // Материалы земли и пещер: смешение слоёв по высоте, трипланар, бамп из производных.
 import * as THREE from "three";
 import { injectDDGI } from "./ddgiShared";
@@ -82,21 +83,16 @@ vec2 rjCell(vec2 p){
 `;
 
 /** фототекстуры лесной подстилки и грязи (подгружаются в Nature) */
-export const photo = { uPhMud: { value: null as THREE.Texture | null }, uPhLeaf: { value: null as THREE.Texture | null }, uPhOn: { value: 0 },
-  uPhMudNR: { value: null as THREE.Texture | null }, uPhLeafNR: { value: null as THREE.Texture | null }, uPhNR: { value: 0 } };
-
 export function terrainMaterial(bump: boolean) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, photo);
-    // фотонормали и шероховатость подстилки (подставляются перед расчётом света)
-    sh.fragmentShader = "uniform sampler2D uPhMudNR, uPhLeafNR; uniform float uPhNR;\n" + sh.fragmentShader.replace("#include <lights_physical_fragment>", `
+    Object.assign(sh.uniforms, ground);
+    // нормали и шероховатость грунтов (посчитаны вместе с цветом)
+    sh.fragmentShader = sh.fragmentShader.replace("#include <lights_physical_fragment>", `
       {
-        float mudK = smoothstep(0.4, 0.6, texture2D(uPhLeafNR, vXZ * 0.031).b);
-        vec3 nr = mix(texture2D(uPhLeafNR, vXZ * 0.23).rgb, texture2D(uPhMudNR, vXZ * 0.19).rgb, mudK);
-        vec2 n = (nr.xy * 2.0 - 1.0) * uPhNR * (1.0 - smoothstep(18.0, 40.0, length(vViewPosition)));
-        normal = normalize(normal + (viewMatrix * vec4(n.x, 0.0, -n.y, 0.0)).xyz * 0.7);
-        roughnessFactor = mix(roughnessFactor, roughnessFactor * (0.45 + nr.b * 0.75), uPhNR);
+        vec2 n = (rjNR.xy * 2.0 - 1.0) * uPhOn * (1.0 - smoothstep(18.0, 40.0, length(vViewPosition)));
+        normal = normalize(normal + (viewMatrix * vec4(n.x, 0.0, -n.y, 0.0)).xyz * 0.8);
+        roughnessFactor = mix(roughnessFactor, roughnessFactor * (0.45 + rjNR.b * 0.75), uPhOn);
       }
       #include <lights_physical_fragment>`);
     sh.uniforms.uDetail = { value: detailTexture() };
@@ -106,7 +102,7 @@ export function terrainMaterial(bump: boolean) {
       sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvSplat = aSplat; vExtra = aExtra; vXZ = position.xz;");
     sh.fragmentShader =
       "uniform sampler2D uDetail; uniform vec3 c_grass, c_grass2, c_dirt, c_dirt2, c_rock, c_sand, c_snow;\n" +
-      "varying vec4 vSplat; varying vec3 vExtra; varying vec2 vXZ; float rjH; float rjWet; uniform sampler2D uPhMud, uPhLeaf; uniform float uPhOn;\n" + BUMP + CELLS +
+      "varying vec4 vSplat; varying vec3 vExtra; varying vec2 vXZ; float rjH; float rjWet; vec3 rjNR = vec3(0.5, 0.5, 0.8); uniform mediump sampler2DArray uG, uGN; uniform float uPhOn;\n" + BUMP + CELLS +
       sh.fragmentShader
         .replace(
           "#include <color_fragment>",
@@ -147,9 +143,25 @@ export function terrainMaterial(bump: boolean) {
             diffuseColor.rgb *= 1.0 + (blades - 0.5) * 0.6 * b.x * near;
             float crack = (1.0 - smoothstep(0.0, 0.08, abs(texture2D(uDetail, vXZ * 0.33).b - 0.5))) * b.y * near;
             diffuseColor.rgb *= 1.0 - crack * 0.25;
-            vec3 ph = mix(texture2D(uPhLeaf, vXZ * 0.23).rgb, texture2D(uPhMud, vXZ * 0.19).rgb, clamp(b.y, 0.0, 1.0));
-            float phk = uPhOn * (1.0 - clamp(b.z, 0.0, 1.0)) * (1.0 - clamp(b.x, 0.0, 1.0) * 0.45);
-            diffuseColor.rgb = mix(diffuseColor.rgb, ph * 1.3, phk * 0.8);
+            // фотогрунты по зонам: крупные пятна выбирают вариант, чтобы не было повторов
+            float va = smoothstep(0.42, 0.58, texture2D(uDetail, vXZ * 0.023).r);
+            float vb = smoothstep(0.42, 0.58, texture2D(uDetail, vXZ * 0.031 + 0.4).g);
+            vec2 uvg = vXZ * 0.23, uvr = mat2(0.8, 0.6, -0.6, 0.8) * vXZ * 0.17;
+            float swamp = max(smoothstep(17.0, 9.0, length(vXZ - vec2(58.0, 68.0))), rjWet);
+            float litter = clamp(vExtra.z * 1.3 + smoothstep(0.62, 0.75, texture2D(uDetail, vXZ * 0.057).b), 0.0, 1.0);
+            float lGrass = va > 0.5 ? 4.0 : 5.0, lDirt = vb > 0.5 ? 0.0 : 3.0;
+            vec3 ph = b.x * texture(uG, vec3(uvr, lGrass)).rgb + b.y * texture(uG, vec3(uvg, lDirt)).rgb
+                    + b.z * texture(uG, vec3(uvr, 2.0)).rgb + b.w * texture(uG, vec3(uvg, 7.0)).rgb;
+            rjNR = b.x * texture(uGN, vec3(uvr, lGrass)).rgb + b.y * texture(uGN, vec3(uvg, lDirt)).rgb
+                 + b.z * texture(uGN, vec3(uvr, 2.0)).rgb + b.w * texture(uGN, vec3(uvg, 7.0)).rgb;
+            float lk = litter * (1.0 - b.z) * 0.85;
+            ph = mix(mix(ph, texture(uG, vec3(uvg, 6.0)).rgb, lk), texture(uG, vec3(uvg, 1.0)).rgb, swamp);
+            rjNR = mix(mix(rjNR, texture(uGN, vec3(uvg, 6.0)).rgb, lk), texture(uGN, vec3(uvg, 1.0)).rgb, swamp);
+            float phk = uPhOn * (1.0 - snow);
+            // скан задаёт фактуру, а на травяных участках оставляем родную зелень
+            float ql = dot(ph, vec3(0.299, 0.587, 0.114));
+            ph = mix(ph, vec3(ql) * vec3(0.85, 1.12, 0.6), b.x * 0.55);
+            diffuseColor.rgb = mix(diffuseColor.rgb, ph * 1.12, phk * (0.85 - b.x * 0.25));
             rjH += (dot(ph, vec3(0.333)) - 0.15) * 0.06 * phk * near;
             rjH += (stone * (0.45 - peb.x) * 0.22 + (0.6 - crumb.x) * 0.018 - crack * 0.02) * near;
           }`
@@ -158,7 +170,7 @@ export function terrainMaterial(bump: boolean) {
         .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${bump ? "normal = rjBump(-vViewPosition, normal, rjH);" : ""}`);
     injectDDGI(sh);
   };
-  m.customProgramCacheKey = () => `rj-terrain2-${bump}`;
+  m.customProgramCacheKey = () => `rj-terrain3-${bump}`;
   return m;
 }
 

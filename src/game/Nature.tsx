@@ -7,7 +7,9 @@ import { TREES, ROCKS, groundHeight, PATHS_CLEAR, pathDistance, streamDistance, 
 import { WALL } from "./trails";
 import { TREE as OLD } from "./blight";
 import { cx as gorgeX } from "./gorge";
-import { photo } from "./gfx/materials";
+import { loadGround } from "./gfx/ground";
+import { mantelVariants } from "./mantel";
+import { SOLIDS } from "./solids";
 import { rng } from "./noise";
 import { foliage, backLight } from "./gfx/foliageLight";
 import { day } from "./DaySky";
@@ -16,14 +18,20 @@ import { registerRock } from "./climb";
 
 export const MODEL_TREES: Record<TreeKind, number> = { oak: 12, maple: 10, birch: 11, sapling: 4.5, giant: 22, willow: 10, pine: 14, spruce: 12, snag: 8 };
 const NAMES = ["tree", "tree_far", "bush", "rocks_a", "rocks_b", "stump", "debris", "flower", "celandine", "grass_a", "grass_b", "grass_c", "moss"] as const;
-type Name = (typeof NAMES)[number];
+/** новые наборы: каждая сетка — отдельный вариант */
+const EXTRA = ["apples", "apple_bitten", "bolete", "wildshroom", "scattershroom", "redshroom", "spindle", "deadshrub", "poppy", "periwinkle", "everlasting", "xeric",
+  "stump_us", "rock_m", "rock_s1", "rock_s2", "root_m", "root_s", "bank_a", "bank_b", "bank_c", "ledge_moss", "ledge_rock", "ledge_root"] as const;
+type Name = (typeof NAMES)[number] | (typeof EXTRA)[number] | "mantel";
 interface Variant { parts: { geo: THREE.BufferGeometry; mat: THREE.Material }[]; h: number; r: number }
 type Place = { x: number; z: number; y: number; ry: number; s: number; w?: number };
 
 /** каждый узел модели становится вариантом с опорой в начале координат */
-function variants(root: THREE.Object3D): Variant[] {
+function variants(root: THREE.Object3D, split = false): Variant[] {
   root.updateMatrixWorld(true);
-  return root.children.map((node) => {
+  const list: THREE.Object3D[] = [];
+  if (split) root.traverse((o) => { if ((o as THREE.Mesh).isMesh) list.push(o); });
+  else list.push(...root.children);
+  return list.map((node) => {
     const parts: Variant["parts"] = [], box = new THREE.Box3();
     node.traverse((o) => {
       const m = o as THREE.Mesh;
@@ -142,25 +150,15 @@ export function Nature({ graphics }: { graphics: string }) {
   useEffect(() => {
     let alive = true;
     const loader = new GLTFLoader();
-    Promise.all(NAMES.map((n) => loader.loadAsync(`./assets/${n}.glb`).then((g) => [n, variants(g.scene)] as const)))
+    const load = (n: string, path: string, split: boolean) => loader.loadAsync(`./assets/${path}.glb`).then((g) => [n, variants(g.scene, split)] as const);
+    Promise.all([
+      ...NAMES.map((n) => load(n, n, false)),
+      ...EXTRA.map((n) => load(n, `q/${n}`, true)),
+      new THREE.TextureLoader().loadAsync("./assets/q/mantel.webp").then((t) => ["mantel", mantelVariants(t)] as const),
+    ])
       .then((all) => alive && setLib(Object.fromEntries(all) as Record<Name, Variant[]>))
       .catch((e) => console.error("Модели не загрузились", e));
-    const tex = new THREE.TextureLoader();
-    for (const [key, file] of [["uPhMud", "mud"], ["uPhLeaf", "leaves"]] as const)
-      tex.load(`./assets/${file}.webp`, (t) => {
-        t.wrapS = t.wrapT = THREE.RepeatWrapping;
-        t.colorSpace = THREE.SRGBColorSpace;
-        t.anisotropy = 16;
-        photo[key].value = t;
-        if (photo.uPhMud.value && photo.uPhLeaf.value) photo.uPhOn.value = 1;
-      });
-    for (const [key, file] of [["uPhMudNR", "mud_nr"], ["uPhLeafNR", "leaves_nr"]] as const)
-      tex.load(`./assets/${file}.webp`, (t) => {
-        t.wrapS = t.wrapT = THREE.RepeatWrapping;
-        t.anisotropy = 16;
-        photo[key].value = t;
-        if (photo.uPhMudNR.value && photo.uPhLeafNR.value) photo.uPhNR.value = 1;
-      });
+    loadGround();
     return () => { alive = false; };
   }, []);
 
@@ -183,7 +181,42 @@ export function Nature({ graphics }: { graphics: string }) {
     };
     const tree = lib.tree[0].h;
     const turf = (p: Place) => pathDistance(p.x, p.z) > 1.3 && streamDistance(p.x, p.z) > 2.5;
+    /** по ширине: для плоских и лежачих моделей */
+    const wide = (n: number, name: Name, width: number, cluster = 1) =>
+      spread(n, name, 1, false, cluster).map((p) => ({ ...p, s: (p.s * width * Math.max(...lib[name].map((v) => v.h))) / (2 * Math.max(...lib[name].map((v) => v.r))) }));
+    /** у стволов: яблоки, корни, красные грибы */
+    const byTrees = (name: Name, every: number, per: number, width: number, near: number) =>
+      TREES.filter((t, i) => i % every === 0 && Math.abs(t.x) < 72).flatMap((t) => Array.from({ length: per }, () => {
+        const a = r() * 6.28, d = near * (0.6 + r());
+        return at(t.x + Math.cos(a) * d, t.z + Math.sin(a) * d, (width * (0.6 + r() * 0.7)) / (2 * Math.max(...lib[name].map((v) => v.r))), 0.01);
+      })).filter((p) => pathDistance(p.x, p.z) > 1);
+    const extra: [Name, Place[], number, number, number][] = [
+      // модель, места, дальность, радиус касания (м), раскачивание
+      ["apples", byTrees("apples", 9, 3, 0.55, 1.6), 40, 0.35, 0.25],
+      ["apple_bitten", byTrees("apple_bitten", 13, 1, 0.5, 2.2), 40, 0.35, 0.25],
+      ["redshroom", byTrees("redshroom", 7, 4, 0.55, 1.3), 40, 0.4, 0.2],
+      ["root_m", byTrees("root_m", 6, 1, 3, 1), 55, 0, 0],
+      ["root_s", byTrees("root_s", 5, 1, 2, 1.2), 45, 0, 0],
+      ["bolete", spread(260, "bolete", 0.75, false, 5), 34, 0.35, 0.2],
+      ["wildshroom", spread(220, "wildshroom", 0.9, false, 6), 34, 0.35, 0.2],
+      ["scattershroom", spread(400, "scattershroom", 0.45, false, 8), 26, 0.3, 0.3],
+      ["spindle", spread(260, "spindle", 2.6, false, 3), 48, 0.8, 0.09],
+      ["deadshrub", spread(420, "deadshrub", 1.3, false, 4), 36, 0.6, 0.2],
+      ["poppy", spread(900, "poppy", 1.5, false, 9), 30, 0.35, 0.4],
+      ["periwinkle", spread(900, "periwinkle", 0.65, false, 9), 26, 0.3, 0.4],
+      ["everlasting", spread(700, "everlasting", 1, false, 7), 28, 0.35, 0.4],
+      ["xeric", spread(900, "xeric", 1.2, false, 6), 30, 0.45, 0.4],
+      ["mantel", spread(1600, "mantel", 0.6, false, 9), 24, 0.3, 0.45],
+      ["rock_s1", wide(200, "rock_s1", 1, 3), 50, 0, 0],
+      ["rock_s2", wide(300, "rock_s2", 0.65, 4), 40, 0.3, 0.15],
+      ["ledge_moss", wide(60, "ledge_moss", 2.6), 60, 0, 0],
+    ];
+    for (const kind of ["bank_a", "bank_b", "bank_c", "ledge_rock", "ledge_root", "rock_m", "stump_us"] as const) {
+      const v = lib[kind][0];
+      extra.push([kind, SOLIDS.filter((q) => q.kind === kind).map((q) => ({ x: q.x, z: q.z, ry: q.ry, s: q.w / (2 * v.r), y: groundHeight(q.x, q.z) - (v.h * q.w) / (2 * v.r) * 0.12 })), 140, 0, 0]);
+    }
     return {
+      extra,
       trees: [
         ...TREES.map((t) => at(t.x, t.z, (t.s * MODEL_TREES[t.kind]) / tree)),
         { ...at(OLD.x, OLD.z, 26 / tree), w: 3 }, // древо-прадед
@@ -246,6 +279,10 @@ export function Nature({ graphics }: { graphics: string }) {
       <Field v={lib.grass_a} places={places.gorge} near={30} hit={0.25} sway={0.5} />
       <Field v={lib.grass_b} places={places.grass_b} shadows={fine} near={26} hit={0.25} sway={0.5} />
       <Field v={lib.grass_c} places={places.grass_c} near={16} hit={0.15} sway={0.5} />
+      {places.extra.map(([name, list, near, , sway]) => (
+        <Field key={name} v={lib[name]} places={list} near={name.startsWith("bank") || name.startsWith("ledge") || name === "rock_m" ? near : near * (0.5 + k * 0.5)}
+          shadows={sh && near > 34} hit={sway ? Math.max(...lib[name].map((v) => v.r)) * 0.6 : 0} sway={sway} />
+      ))}
       <Field v={lib.moss} places={places.moss} near={14} hit={0.15} sway={0.4} />
     </group>
   );

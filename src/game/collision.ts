@@ -1,3 +1,4 @@
+import "./solids";
 import "./trails";
 import { rail } from "./gorge";
 // Столкновения на поверхности и в гротах.
