@@ -179,7 +179,6 @@ const compositeFrag = `
 
 class SceneAOPass extends Pass {
   readonly sceneRT: THREE.WebGLRenderTarget;
-  private copy = new THREE.ShaderMaterial({ vertexShader: quadVert, fragmentShader: `uniform sampler2D tColor; varying vec2 vUv; void main(){ gl_FragColor = texture2D(tColor, vUv); }`, uniforms: { tColor: { value: null } }, depthTest: false, depthWrite: false });
   private aoRT: THREE.WebGLRenderTarget;
   private hist: THREE.WebGLRenderTarget[];
   private ao: THREE.ShaderMaterial;
@@ -191,7 +190,8 @@ class SceneAOPass extends Pass {
 
   constructor(private scene: THREE.Scene, private camera: THREE.PerspectiveCamera, slices: number, steps: number, private scale: number, private useAO = true, private contact = false, samples = 4) {
     super();
-    this.needsSwap = true;
+    // Без AO следующий VolumetricPass читает sceneRT напрямую: копия кадра не нужна.
+    this.needsSwap = useAO;
     this.sceneRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples });
     this.sceneRT.depthTexture = new THREE.DepthTexture(1, 1);
     const half = () => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
@@ -227,11 +227,7 @@ class SceneAOPass extends Pass {
       renderer.setRenderTarget(rt);
       this.quad.render(renderer);
     };
-    if (!this.useAO) {
-      this.copy.uniforms.tColor.value = this.sceneRT.texture;
-      draw(this.copy, this.renderToScreen ? null : writeBuffer);
-      return;
-    }
+    if (!this.useAO) return;
     this.frame = (this.frame + 1) % 64;
 
     const a = this.ao.uniforms;
@@ -265,7 +261,7 @@ class SceneAOPass extends Pass {
   dispose() {
     this.sceneRT.depthTexture?.dispose();
     this.sceneRT.dispose(); this.aoRT.dispose(); this.hist.forEach((t) => t.dispose());
-    this.ao.dispose(); this.temporal.dispose(); this.comp.dispose(); this.copy.dispose(); this.quad.dispose();
+    this.ao.dispose(); this.temporal.dispose(); this.comp.dispose(); this.quad.dispose();
   }
 }
 
@@ -293,7 +289,7 @@ function Composer({ graphics }: { graphics: string }) {
     const main = new SceneAOPass(scene, cam, ultra ? 4 : 2, ultra ? 16 : 6, ultra ? 1 : heavy ? 0.6 : 0.25, heavy, ultra, samples);
     const depth = main.sceneRT.depthTexture!;
     composer.addPass(main);
-    composer.addPass(new VolumetricPass(scene, cam, depth, ultra ? 96 : heavy ? 32 : 18, ultra ? 0.75 : heavy ? 0.5 : 0.35, ultra));
+    composer.addPass(new VolumetricPass(scene, cam, depth, ultra ? 96 : heavy ? 32 : 18, ultra ? 0.75 : heavy ? 0.5 : 0.35, ultra, heavy ? null : main.sceneRT.texture));
     const taa = ultra ? new TAAPass(cam, depth) : null;
     if (taa) {
       composer.addPass(taa);

@@ -123,7 +123,7 @@ export class VolumetricPass extends Pass {
   private order = CAVE_LIGHTS.map((l) => ({ l, d: 0 }));
   private ground = 0;
 
-  constructor(private scene: THREE.Scene, private camera: THREE.PerspectiveCamera, private depth: THREE.DepthTexture, steps: number, private scale: number, private temporal = false) {
+  constructor(private scene: THREE.Scene, private camera: THREE.PerspectiveCamera, private depth: THREE.DepthTexture, steps: number, private scale: number, private temporal = false, private input: THREE.Texture | null = null) {
     super();
     this.needsSwap = true;
     const shafts = BURROW_PORTALS.map((p) => {
@@ -210,7 +210,8 @@ export class VolumetricPass extends Pass {
     this.quad.material = this.march;
     renderer.setRenderTarget(this.rt);
     this.quad.render(renderer);
-    this.comp.uniforms.tColor.value = readBuffer.texture;
+    // На medium SceneAOPass не делает промежуточную copy: читаем его sceneRT напрямую.
+    this.comp.uniforms.tColor.value = this.input ?? readBuffer.texture;
     this.quad.material = this.comp;
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
     this.quad.render(renderer);

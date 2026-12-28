@@ -66,6 +66,8 @@ function Field({ v, far, places, near, max = near, shadows = false, hit = 0, swa
       return variant.parts.map((p) => {
         const m = new THREE.InstancedMesh(p.geo, p.mat, count);
         m.count = 0;
+        // Матрицы меняются при LOD-перестроении и анимации касания, это не static VBO.
+        m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         m.frustumCulled = false;
         m.castShadow = shadows && level === 0;
         m.receiveShadow = true;
@@ -75,12 +77,14 @@ function Field({ v, far, places, near, max = near, shadows = false, hit = 0, swa
     })), [v, far, places, shadows]);
   const last = useRef("");
   const close = useRef<{ q: Place; set: THREE.InstancedMesh[]; slot: number; t: number }[]>([]);
+  const uploads = useRef(new Map<THREE.InstancedMesh, { lo: number; hi: number }>());
   useEffect(() => {
     last.current = "";
     return () => levels.flat(2).forEach((m) => m.dispose());
   }, [levels]);
   useFrame(({ clock }) => {
     const p = refs.player, now = clock.elapsedTime, moving = Math.hypot(p.vx, p.vz) > 0.4 || !p.grounded;
+    uploads.current.clear();
     for (const c of close.current) {
       const age = now - c.t;
       if (moving && age > 0.5 && Math.hypot(c.q.x - p.x, c.q.z - p.z) < hit * c.q.s + 0.45 && Math.abs(p.y - c.q.y) < 1.5) c.t = now;
@@ -90,7 +94,20 @@ function Field({ v, far, places, near, max = near, shadows = false, hit = 0, swa
       dummy.rotation.set(tilt, c.q.ry, tilt * 0.6);
       dummy.scale.set(c.q.s * (c.q.w ?? 1), c.q.s, c.q.s * (c.q.w ?? 1));
       dummy.updateMatrix();
-      for (const m of c.set) { m.setMatrixAt(c.slot, dummy.matrix); m.instanceMatrix.needsUpdate = true; }
+      for (const m of c.set) {
+        m.setMatrixAt(c.slot, dummy.matrix);
+        const r = uploads.current.get(m);
+        if (r) { r.lo = Math.min(r.lo, c.slot); r.hi = Math.max(r.hi, c.slot); }
+        else uploads.current.set(m, { lo: c.slot, hi: c.slot });
+      }
+    }
+    // Вместо загрузки всего мирового массива (десятки тысяч матриц) отправляем только
+    // затронутый видимый диапазон. WebGLAttributes объединяет его в один bufferSubData.
+    for (const [m, r] of uploads.current) {
+      const a = m.instanceMatrix;
+      a.clearUpdateRanges();
+      a.addUpdateRange(r.lo * 16, (r.hi - r.lo + 1) * 16);
+      a.needsUpdate = true;
     }
     const key = `${Math.floor(p.x / 6)},${Math.floor(p.z / 6)}`;
     if (key === last.current) return;
@@ -111,7 +128,11 @@ function Field({ v, far, places, near, max = near, shadows = false, hit = 0, swa
       if (sway && level === 0 && d < 10) close.current.push({ q, set: ms, slot: ms[0].count, t: -9 });
       ms.forEach((m) => m.setMatrixAt(m.count++, o.matrix));
     });
-    levels.flat(2).forEach((m) => (m.instanceMatrix.needsUpdate = true));
+    levels.flat(2).forEach((m) => {
+      // Полное LOD-перестроение должно заменить частичные ranges, выставленные выше.
+      m.instanceMatrix.clearUpdateRanges();
+      m.instanceMatrix.needsUpdate = true;
+    });
   });
   return <>{levels.flat(2).map((m) => <primitive key={m.uuid} object={m} />)}</>;
 }

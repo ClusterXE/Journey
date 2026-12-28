@@ -39,14 +39,15 @@ const resolveFrag = `
   void main(){
     vec3 cur = fetch(vUv);
     vec3 m1 = vec3(0.0), m2 = vec3(0.0);
-    float depth = 1.0;
+    float depth = texture2D(tDepth, vUv).x;
     vec2 near = vUv;
     for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) {
       vec2 uv = vUv + vec2(float(x), float(y)) * uTexel;
-      vec3 s = fetch(uv);
+      bool center = x == 0 && y == 0;
+      vec3 s = center ? cur : fetch(uv); // центральный цвет и глубина уже прочитаны
       m1 += s; m2 += s * s;
       // движение берём от ближайшей поверхности — силуэты остаются чёткими
-      float d = texture2D(tDepth, uv).x;
+      float d = center ? depth : texture2D(tDepth, uv).x;
       if (d < depth) { depth = d; near = uv; }
     }
     vec4 world = uInvViewProj * vec4(near * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
