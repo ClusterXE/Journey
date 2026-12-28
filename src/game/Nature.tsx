@@ -37,7 +37,7 @@ function variants(root: THREE.Object3D): Variant[] {
         mat.alphaTest = 0.18; // тонкие стебли не пропадают вдали
         foliage(mat, !/tree|searsia/.test(mat.name));
       }
-      for (const t of [mat.map, mat.normalMap]) if (t) t.anisotropy = 8;
+      for (const t of [mat.map, mat.normalMap]) if (t) t.anisotropy = 16;
       if (mat.alphaTest > 0) {
       }
       parts.push({ geo, mat });
@@ -66,6 +66,8 @@ function Field({ v, far, places, near, max = near, shadows = false, hit = 0, swa
       return variant.parts.map((p) => {
         const m = new THREE.InstancedMesh(p.geo, p.mat, count);
         m.count = 0;
+        // Матрицы меняются при LOD-перестроении и анимации касания, это не static VBO.
+        m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         m.frustumCulled = false;
         m.castShadow = shadows && level === 0;
         m.receiveShadow = true;
@@ -75,12 +77,14 @@ function Field({ v, far, places, near, max = near, shadows = false, hit = 0, swa
     })), [v, far, places, shadows]);
   const last = useRef("");
   const close = useRef<{ q: Place; set: THREE.InstancedMesh[]; slot: number; t: number }[]>([]);
+  const uploads = useRef(new Map<THREE.InstancedMesh, { lo: number; hi: number }>());
   useEffect(() => {
     last.current = "";
     return () => levels.flat(2).forEach((m) => m.dispose());
   }, [levels]);
   useFrame(({ clock }) => {
     const p = refs.player, now = clock.elapsedTime, moving = Math.hypot(p.vx, p.vz) > 0.4 || !p.grounded;
+    uploads.current.clear();
     for (const c of close.current) {
       const age = now - c.t;
       if (moving && age > 0.5 && Math.hypot(c.q.x - p.x, c.q.z - p.z) < hit * c.q.s + 0.45 && Math.abs(p.y - c.q.y) < 1.5) c.t = now;
@@ -90,7 +94,20 @@ function Field({ v, far, places, near, max = near, shadows = false, hit = 0, swa
       dummy.rotation.set(tilt, c.q.ry, tilt * 0.6);
       dummy.scale.set(c.q.s * (c.q.w ?? 1), c.q.s, c.q.s * (c.q.w ?? 1));
       dummy.updateMatrix();
-      for (const m of c.set) { m.setMatrixAt(c.slot, dummy.matrix); m.instanceMatrix.needsUpdate = true; }
+      for (const m of c.set) {
+        m.setMatrixAt(c.slot, dummy.matrix);
+        const r = uploads.current.get(m);
+        if (r) { r.lo = Math.min(r.lo, c.slot); r.hi = Math.max(r.hi, c.slot); }
+        else uploads.current.set(m, { lo: c.slot, hi: c.slot });
+      }
+    }
+    // Вместо загрузки всего мирового массива (десятки тысяч матриц) отправляем только
+    // затронутый видимый диапазон. WebGLAttributes объединяет его в один bufferSubData.
+    for (const [m, r] of uploads.current) {
+      const a = m.instanceMatrix;
+      a.clearUpdateRanges();
+      a.addUpdateRange(r.lo * 16, (r.hi - r.lo + 1) * 16);
+      a.needsUpdate = true;
     }
     const key = `${Math.floor(p.x / 6)},${Math.floor(p.z / 6)}`;
     if (key === last.current) return;
@@ -111,7 +128,11 @@ function Field({ v, far, places, near, max = near, shadows = false, hit = 0, swa
       if (sway && level === 0 && d < 10) close.current.push({ q, set: ms, slot: ms[0].count, t: -9 });
       ms.forEach((m) => m.setMatrixAt(m.count++, o.matrix));
     });
-    levels.flat(2).forEach((m) => (m.instanceMatrix.needsUpdate = true));
+    levels.flat(2).forEach((m) => {
+      // Полное LOD-перестроение должно заменить частичные ranges, выставленные выше.
+      m.instanceMatrix.clearUpdateRanges();
+      m.instanceMatrix.needsUpdate = true;
+    });
   });
   return <>{levels.flat(2).map((m) => <primitive key={m.uuid} object={m} />)}</>;
 }
@@ -129,14 +150,14 @@ export function Nature({ graphics }: { graphics: string }) {
       tex.load(`./assets/${file}.webp`, (t) => {
         t.wrapS = t.wrapT = THREE.RepeatWrapping;
         t.colorSpace = THREE.SRGBColorSpace;
-        t.anisotropy = 8;
+        t.anisotropy = 16;
         photo[key].value = t;
         if (photo.uPhMud.value && photo.uPhLeaf.value) photo.uPhOn.value = 1;
       });
     for (const [key, file] of [["uPhMudNR", "mud_nr"], ["uPhLeafNR", "leaves_nr"]] as const)
       tex.load(`./assets/${file}.webp`, (t) => {
         t.wrapS = t.wrapT = THREE.RepeatWrapping;
-        t.anisotropy = 8;
+        t.anisotropy = 16;
         photo[key].value = t;
         if (photo.uPhMudNR.value && photo.uPhLeafNR.value) photo.uPhNR.value = 1;
       });
@@ -208,6 +229,7 @@ export function Nature({ graphics }: { graphics: string }) {
   useFrame(() => backLight.uBackColor.value.copy(day.color).multiplyScalar(refs.player.underground ? 0 : day.light));
   if (!lib || !places) return null;
   const sh = graphics === "high" || graphics === "ultra";
+  const fine = graphics === "ultra"; // тени от цветов, камешков и высокой травы
   return (
     <group>
       <Field v={lib.tree} far={lib.tree_far} places={places.trees} near={22 * k + 6} max={graphics === "low" ? 90 : 170} shadows={sh} hit={0.04} sway={0.012} />
@@ -215,14 +237,14 @@ export function Nature({ graphics }: { graphics: string }) {
       <Field v={lib.rocks_a} places={places.rocks} near={140} shadows={sh} hit={1} sway={0.025} />
       <Field v={lib.rocks_a} places={places.walls} near={60} hit={1} sway={0.025} />
       <Field v={lib.bush} places={places.bushes} near={50} shadows={sh} hit={0.7} sway={0.22} />
-      <Field v={lib.rocks_b} places={places.pebbles} near={45} hit={0.4} sway={0.18} />
+      <Field v={lib.rocks_b} places={places.pebbles} shadows={fine} near={45} hit={0.4} sway={0.18} />
       <Field v={lib.stump} places={places.stumps} near={50} shadows={sh} hit={0.6} sway={0.06} />
       <Field v={lib.debris} places={places.debris} near={20} hit={0.2} sway={0.5} />
-      <Field v={lib.flower} places={places.flower} near={28} hit={0.4} sway={0.4} />
-      <Field v={lib.celandine} places={places.celandine} near={24} hit={0.25} sway={0.45} />
+      <Field v={lib.flower} places={places.flower} shadows={fine} near={28} hit={0.4} sway={0.4} />
+      <Field v={lib.celandine} places={places.celandine} shadows={fine} near={24} hit={0.25} sway={0.45} />
       <Field v={lib.grass_a} places={places.grass_a} near={20} hit={0.25} sway={0.5} />
       <Field v={lib.grass_a} places={places.gorge} near={30} hit={0.25} sway={0.5} />
-      <Field v={lib.grass_b} places={places.grass_b} near={26} hit={0.25} sway={0.5} />
+      <Field v={lib.grass_b} places={places.grass_b} shadows={fine} near={26} hit={0.25} sway={0.5} />
       <Field v={lib.grass_c} places={places.grass_c} near={16} hit={0.15} sway={0.5} />
       <Field v={lib.moss} places={places.moss} near={14} hit={0.15} sway={0.4} />
     </group>

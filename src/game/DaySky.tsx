@@ -12,7 +12,7 @@ const u = {
   uTop: { value: new THREE.Color() }, uHor: { value: FOG_COLOR }, uNight: { value: 0 },
 };
 const C = (h: string) => new THREE.Color(h);
-const P = { nightTop: C("#040919"), nightHor: C("#1b2842"), dayTop: C("#3f7fc8"), dayHor: C("#a9c3c9"), duskTop: C("#4a4a86"), duskHor: C("#e79a66") };
+const P = { nightTop: C("#040919"), nightHor: C("#1b2842"), dayTop: C("#3f7fc8"), dayHor: C("#a9c3c9"), duskTop: C("#4a4a86"), duskHor: C("#e79a66"), sun: C("#ffe9c8") };
 const sun = new THREE.Vector3();
 
 /** 0 — полночь, 0.25 — рассвет, 0.5 — полдень; игра начинается утром */
@@ -34,7 +34,7 @@ export function updateDay(seconds: number) {
   SUN_DIR.normalize();
   day.light = sun.y < 0 ? 0.22 * Math.min(1, -sun.y * 6) : Math.min(1, sun.y * 3);
   if (sun.y < 0) day.color.set("#9db8ff");
-  else day.color.set("#ff9a55").lerp(C("#ffe9c8"), Math.min(1, sun.y * 2.5));
+  else day.color.set("#ff9a55").lerp(P.sun, Math.min(1, sun.y * 2.5));
 }
 
 const vert = `varying vec3 vDir;

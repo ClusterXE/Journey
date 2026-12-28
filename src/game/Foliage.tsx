@@ -1,6 +1,6 @@
 import { barkMaterial, sprigMaterial, sprigCluster } from "./gfx/foliageTextures";
 // Растительность: густая трава с ветром и примятием, опавшие листья, деревья.
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -173,11 +173,16 @@ export function Grass({ graphics }: { graphics: string }) {
     (meshes[0]?.material as THREE.Material | undefined)?.dispose();
   }, [meshes]);
 
+  const cull = useRef({ x: NaN, z: NaN, range: NaN });
   useFrame((state, dt) => {
-    // дальние квадраты травы не рисуем
-    for (const m of meshes) {
-      const b = m.boundingSphere!;
-      m.visible = Math.hypot(b.center.x - state.camera.position.x, b.center.z - state.camera.position.z) - b.radius < range;
+    // дальние квадраты травы не рисуем; при неподвижной камере результат не меняется
+    const cx = state.camera.position.x, cz = state.camera.position.z, last = cull.current;
+    if (cx !== last.x || cz !== last.z || range !== last.range) {
+      cull.current = { x: cx, z: cz, range };
+      for (const m of meshes) {
+        const b = m.boundingSphere!, dx = b.center.x - cx, dz = b.center.z - cz, far = range + b.radius;
+        m.visible = dx * dx + dz * dz < far * far;
+      }
     }
     uniforms.uTime.value += dt;
     const p = refs.player;
