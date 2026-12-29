@@ -7,8 +7,8 @@ import skyUrl from "../../assets/sky.hdr?url";
 
 /** направление на солнце совпадает с солнцем на HDRI (карта заранее повёрнута) */
 export const SUN_DIR = new THREE.Vector3(0.553, 0.743, -0.377).normalize();
-export const SUN_COLOR = "#ffdcab";
-export const SUN_INTENSITY = 2.75;
+export const SUN_COLOR = "#ffe9c8";
+export const SUN_INTENSITY = 3.1;
 export const FOG_COLOR = new THREE.Color("#8fa6ae");
 
 export const env = { sky: null as THREE.Texture | null };
