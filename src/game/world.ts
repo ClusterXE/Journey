@@ -81,13 +81,7 @@ export function terraceHeight(x: number, z: number) {
 
 // Высота поверхности (без подземелья)
 export function groundHeight(x: number, z: number): number {
-  let h = rawHeight(x, z) + terraceHeight(x, z);
-  // столбы маршрутов: высота отсчитывается от старта, поэтому шаг всегда ровный
-  for (const c of COURSES)
-    for (const p of c) {
-      const d = Math.hypot(x - p.x, z - p.z);
-      if (d < 2.3) h = lerp(h, rawHeight(c[0].x, c[0].z) + p.h, 1 - smoothstep(1.5, 2.3, d));
-    }
+  const h = rawHeight(x, z) + terraceHeight(x, z);
   // смотровая площадка на вершине
   const pd = Math.hypot(x - WORLD.peak.x, z - WORLD.peak.z);
   if (pd < 7) return lerp(rawHeight(WORLD.peak.x, WORLD.peak.z), h, smoothstep(3.6, 7, pd));

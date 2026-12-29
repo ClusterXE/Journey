@@ -1,3 +1,4 @@
+import { Courses } from "./Courses";
 import "./gfx/atmosphere";
 import { Drift } from "./gfx/drift";
 // Сборка мира: поверхность, норы, свет и атмосфера.
@@ -227,7 +228,7 @@ function Atmosphere({ graphics, surface, cave }: { graphics: string; surface: Re
     st.gl.toneMappingExposure = 1.05 - (under ? 0 : day.night * 0.25);
     if (hemi.current) {
       hemi.current.color.set("#bcd4ff").lerp(NIGHT_SKY, under ? 0 : day.night);
-      hemi.current.groundColor.set("#5a5232").lerp(NIGHT_GROUND, under ? 0 : day.night);
+      hemi.current.groundColor.set("#8a8a58").lerp(NIGHT_GROUND, under ? 0 : day.night);
     }
     l.target.position.set(x, y, z);
     if (graphics === "ultra") {
@@ -250,7 +251,7 @@ function Atmosphere({ graphics, surface, cave }: { graphics: string; surface: Re
       fog.near = under ? 9 : 24;
       fog.far = under ? 60 : 340;
     }
-    if (hemi.current) hemi.current.intensity = under ? 1.15 : (0.4 - day.night * 0.1) * (1 - overcast * 0.15);
+    if (hemi.current) hemi.current.intensity = under ? 1.15 : (0.95 - day.night * 0.55) * (1 - overcast * 0.15);
     // тёплый «свет грибов» рядом с героем, чтобы в норах всё читалось
     if (lantern.current) {
       const lamp = useGame.getState().flags.g_lamp ? 2.4 : 1;
@@ -266,7 +267,7 @@ function Atmosphere({ graphics, surface, cave }: { graphics: string; surface: Re
       <ContactShadow />
       <Enhance graphics={graphics} />
       <fog attach="fog" args={["#8fa6ae", 40, 430]} />
-      <hemisphereLight ref={hemi} args={["#bcd4ff", "#5a5232", 0.4]} />
+      <hemisphereLight ref={hemi} args={["#bcd4ff", "#8a8a58", 0.95]} />
       <pointLight ref={lantern} intensity={0} distance={13} color="#ffcf94" />
       <directionalLight
         key={size}
@@ -279,6 +280,7 @@ function Atmosphere({ graphics, surface, cave }: { graphics: string; surface: Re
         shadow-camera-left={-half} shadow-camera-right={half}
         shadow-camera-top={half} shadow-camera-bottom={-half}
         shadow-camera-near={1} shadow-camera-far={120}
+        shadow-intensity={0.66}
         shadow-bias={-0.0002}
         shadow-normalBias={0.03}
         shadow-radius={graphics === "ultra" ? 6 : 3}
@@ -298,6 +300,7 @@ export function World({ graphics }: { graphics: string }) {
       <group ref={surface}>
         <Terrain graphics={graphics} />
         <Litter count={graphics === "low" ? 500 : graphics === "medium" ? 1300 : 3000} />
+        <Courses />
         <Drift graphics={graphics} />
         <Flora graphics={graphics} />
         <Biomes graphics={graphics} />

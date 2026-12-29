@@ -49,12 +49,13 @@ const FilmicShader = {
         c += min(rays / 16.0, vec3(1.5)) * vec3(1.0, 0.82, 0.55) * uSun.z;
       }
       // в HDR: экспозиция, виньетка объектива и мягкий контраст вокруг среднего серого
-      c *= uExposure * (1.0 - dot(d, d) * 0.6);
-      c = 0.18 * pow(c / 0.18, vec3(1.04));
+      c *= uExposure * (1.0 - dot(d, d) * 0.35);
+      c = 0.18 * pow(c / 0.18, vec3(0.97));
       c = aces(c);
       c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
       float l = dot(c, vec3(0.299, 0.587, 0.114));
       c = mix(vec3(l), c, 1.1 + 0.14 * (1.0 - smoothstep(0.0, 0.5, max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b))))); // блёклые цвета поднимаем сильнее                                    // насыщенность, которую «съедает» ACES
+      c += vec3(0.022, 0.032, 0.042) * (1.0 - smoothstep(0.0, 0.45, l)); // подъём теней в воздушный сине-зелёный
       vec3 warm = mix(vec3(0.028, 0.012, -0.015), vec3(0.035, 0.01, -0.018), uCave);
       c += mix(vec3(-0.012, 0.0, 0.022), warm, smoothstep(0.1, 0.8, l)); // холодные тени, тёплый свет
       c += (fract(sin(dot(vUv * 913.0 + fract(uTime), vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 190.0;
@@ -181,6 +182,7 @@ const compositeFrag = `
     vec3 alb = clamp(c.rgb, 0.04, 0.65);
     vec3 A = 2.0404 * alb - 0.3324, B = -4.7951 * alb + 0.6417, C = 2.7552 * alb + 0.6903;
     vec3 ao = max(vec3(v), ((v * A + B) * v + C) * v);
+    ao = mix(vec3(1.0), ao, 0.55); // на траве полный AO давал чёрные провалы
     // прямой яркий свет AO почти не гасит
     float lum = dot(c.rgb, vec3(0.299, 0.587, 0.114));
     ao = mix(ao, vec3(1.0), smoothstep(0.7, 2.2, lum) * 0.6);
@@ -265,7 +267,7 @@ class SceneAOPass extends Pass {
     this.prevViewProj.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
 
     const c = this.comp.uniforms;
-    c.uShadowK.value = strength;
+    c.uShadowK.value = strength * 0.5;
     c.tColor.value = this.sceneRT.texture;
     c.tAO.value = write.texture;
     draw(this.comp, this.renderToScreen ? null : writeBuffer);
@@ -339,7 +341,7 @@ function Composer({ graphics }: { graphics: string }) {
     const facing = fwd.dot(SUN_DIR);
     ndc.copy(st.camera.position).addScaledVector(SUN_DIR, 100).project(st.camera);
     u.uSun.value.set(ndc.x * 0.5 + 0.5, ndc.y * 0.5 + 0.5,
-      cave || graphics === "low" ? 0 : THREE.MathUtils.smoothstep(facing, 0.15, 0.75) * 0.42 * day.light);
+      cave || graphics === "low" ? 0 : THREE.MathUtils.smoothstep(facing, 0.15, 0.75) * 0.3 * day.light);
     fx.taa?.jitter();
     fx.composer.render();
   }, 1);

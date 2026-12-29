@@ -1,3 +1,4 @@
+import { padLift } from "./pads";
 // Предметы и мини-игры: семечки, жёлуди, кристаллы, диковинки, ягоды, паутины, забег.
 import { pom } from "./gfx/pom";
 import { useEffect, useMemo, useRef } from "react";
@@ -75,7 +76,7 @@ const TRINKET_COLOR = ["#c98a3a", "#66d6e0", "#9a7a52", "#dfe4ea", "#e0b23a"];
 function Pickup({ id, x, z, under, kind, a, index }: { id: string; x: number; z: number; under: boolean; kind: "seed" | "acorn" | "crystal" | "trinket"; a: Assets; index: number }) {
   const ref = useRef<THREE.Group>(null);
   // предметы просто лежат на земле: без свечения, парения и вращения
-  const y = itemY(x, z, under) + (kind === "seed" ? 0 : kind === "trinket" ? 0.08 : 0.17);
+  const y = itemY(x, z, under) + (under ? 0 : padLift(x, z)) + (kind === "seed" ? 0 : kind === "trinket" ? 0.08 : 0.17);
   useFrame(() => {
     if (ref.current) ref.current.visible = !refs.collectedSeeds.has(id);
   });

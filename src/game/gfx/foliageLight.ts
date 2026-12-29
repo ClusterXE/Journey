@@ -17,6 +17,7 @@ export function foliage(m: THREE.MeshStandardMaterial, upLit: boolean) {
     sh.fragmentShader = "uniform vec3 uBackDir, uBackColor;\n" + sh.fragmentShader.replace("#include <opaque_fragment>", `
       {
         float toSun = max(dot(normalize(-vViewPosition), normalize((viewMatrix * vec4(uBackDir, 0.0)).xyz)), 0.0);
+        outgoingLight += diffuseColor.rgb * uBackColor * 0.16; // рассеянный свет внутри куста
         outgoingLight += diffuseColor.rgb * vec3(0.9, 1.15, 0.45) * uBackColor * (0.08 + 0.9 * pow(toSun, 4.0));
       }
       #include <opaque_fragment>`);

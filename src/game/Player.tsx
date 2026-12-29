@@ -1,3 +1,4 @@
+import { pads, padLift } from "./pads";
 import { cx, END_Z, CAIRNS } from "./gorge";
 import { PLATFORMS, BLIGHTS, biteBlight } from "./blight";
 import "./cines";
@@ -313,6 +314,7 @@ export function Player({ furLevel }: { furLevel: string }) {
           // валуны: щупаем чуть впереди — это толщина тела
           const mx = tx - p.x, mz = tz - p.z, ml = Math.hypot(mx, mz) || 1;
           const ahead = rockTop(tx + (mx / ml) * 0.22, tz + (mz / ml) * 0.22);
+          if (pads().some((f) => f.kind !== "bridge" && Math.hypot(tx - f.x, tz - f.z) < f.r && Math.hypot(p.x - f.x, p.z - f.z) >= f.r && p.y < groundHeight(f.x, f.z) + f.h - 0.3)) return true;
           if (ahead - p.y > (p.grounded ? (ml + 0.22) * 1.25 : 0.12 + Math.max(0, p.vy) * dt)
             && ahead > rockTop(p.x + (mx / ml) * 0.22, p.z + (mz / ml) * 0.22) + 0.004) return true;
           const rise = groundHeight(tx, tz) - p.y;
@@ -335,7 +337,7 @@ export function Player({ furLevel }: { furLevel: string }) {
         if (rock > floorY && p.y >= rock - 0.45) floorY = rock;
       }
       if (!p.underground)
-        for (const f of PLATFORMS) {
+        for (const f of [...PLATFORMS, ...pads()]) {
           const top = groundHeight(f.x, f.z) + f.h;
           if (top > floorY && p.y >= top - 0.3 && Math.hypot(nx - f.x, nz - f.z) < f.r) floorY = top;
         }
@@ -404,7 +406,7 @@ export function Player({ furLevel }: { furLevel: string }) {
     for (const s of SEEDS) {
       if (refs.collectedSeeds.has(s.id)) continue;
       if (p.underground !== s.under) continue;
-      const sy = s.under ? burrowFloor(s.x, s.z) : groundHeight(s.x, s.z);
+      const sy = s.under ? burrowFloor(s.x, s.z) : groundHeight(s.x, s.z) + padLift(s.x, s.z);
       consider("seed", s.id, s.x, sy, s.z, "Взять семечко", 2.8);
     }
     for (const portal of BURROW_PORTALS) {
