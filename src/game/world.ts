@@ -1,6 +1,6 @@
 // ── Мир: рельеф, биомы, коллайдеры, точки интереса ───────────────────────
 import { fbm2, rng } from "./noise";
-import { landform, MESAS } from "./landforms";
+import { landform, MESAS, COURSES } from "./landforms";
 
 export const WORLD = {
   size: 240,
@@ -81,7 +81,13 @@ export function terraceHeight(x: number, z: number) {
 
 // Высота поверхности (без подземелья)
 export function groundHeight(x: number, z: number): number {
-  const h = rawHeight(x, z) + terraceHeight(x, z);
+  let h = rawHeight(x, z) + terraceHeight(x, z);
+  // столбы маршрутов: высота отсчитывается от старта, поэтому шаг всегда ровный
+  for (const c of COURSES)
+    for (const p of c) {
+      const d = Math.hypot(x - p.x, z - p.z);
+      if (d < 2.3) h = lerp(h, rawHeight(c[0].x, c[0].z) + p.h, 1 - smoothstep(1.5, 2.3, d));
+    }
   // смотровая площадка на вершине
   const pd = Math.hypot(x - WORLD.peak.x, z - WORLD.peak.z);
   if (pd < 7) return lerp(rawHeight(WORLD.peak.x, WORLD.peak.z), h, smoothstep(3.6, 7, pd));
@@ -293,6 +299,8 @@ const SEED_POINTS: [number, number, boolean?][] = [
   [20, 24], [30, 14], [38, -16], [46, 4], [58.5, 47], [34, 66], [50, -30], [30, -50],
   // низины
   [-17, 27], [27, 9], [-45, -57], [68, 66],
+  // вершины платформинг-маршрутов
+  ...COURSES.map((c): [number, number] => [c[c.length - 1].x, c[c.length - 1].z]),
   // гроты
   [36, -10, true], [40, -2, true], [3, -18, true], [-15, 11, true], [13, 18, true],
 ];
@@ -351,6 +359,7 @@ function reserved(x: number, z: number, pad: number) {
   if (LOGS.some((l) => Math.hypot(x - l.x, z - l.z) < l.len / 2 + 1 + pad)) return true;
   if (Math.hypot(x - STUMP.x, z - STUMP.z) < 6) return true;
   if (Math.hypot(x + 40, z - 60) < 8) return true; // пикник
+  if (COURSES.some((c) => c.some((p) => Math.hypot(x - p.x, z - p.z) < 3.4 + pad))) return true;
   return false;
 }
 
@@ -360,13 +369,15 @@ export const TREES: TreeDef[] = (() => {
   const b = WORLD.bounds;
   let tries = 0;
   // рощи и поляны: плотность задаёт шум, вид — место
-  while (list.length < 540 && tries++ < 40000) {
+  while (list.length < 720 && tries++ < 60000) {
     let x = lerp(b.x0 - 4, b.x1 + 4, rand()), z = lerp(-86, b.z1 + 4, rand());
     if (rand() < 0.35) {
       if (rand() < 0.65) x = (rand() < 0.5 ? -1 : 1) * lerp(68, 84, rand());
       else z = lerp(82, 96, rand());
     }
-    const grove = fbm2(x * 0.055 + 7, z * 0.055);
+    // искривлённый шум: рваные чащи и неожиданные прогалины вместо ровных пятен
+    const wx = x + (fbm2(x * 0.09, z * 0.09 + 31) - 0.5) * 26, wz = z + (fbm2(x * 0.09 + 17, z * 0.09) - 0.5) * 26;
+    const grove = fbm2(wx * 0.07 + 7, wz * 0.07);
     if (grove < 0.3) continue; // поляна
     const core = Math.abs(x) < 30 && z < 44 && z > -80; // у троп только молодняк и тонкие стволы
     if (Math.abs(x) < 9 && z < -70) continue;
@@ -386,9 +397,14 @@ export const TREES: TreeDef[] = (() => {
     if (roll > 0.9 && (Math.abs(x) > 40 || z > 55)) kind = "giant";
     if (core || rand() < 0.18) kind = roll < 0.75 ? "sapling" : "birch";
     const s = kind === "giant" ? 0.9 + rand() * 0.5 : 0.55 + rand() * rand() * 1.3;
-    const gap = (core ? 2.2 : grove > 0.55 ? 1.7 : 3) * (kind === "giant" ? 1.6 : kind === "sapling" ? 0.7 : 1);
+    const gap = (core ? 2.2 : grove > 0.55 ? 1.25 : grove > 0.42 ? 2.1 : 3.2) * (kind === "giant" ? 1.6 : kind === "sapling" ? 0.7 : 1);
     if (list.some((t) => Math.hypot(t.x - x, t.z - z) < (t.s + s) * (t.hero ? 2 : gap))) continue;
     list.push({ x, z, s, hollow: false, kind });
+    // семейство: у крупного дерева в чаще — подрост
+    if (grove > 0.5 && s > 0.85 && rand() < 0.45) {
+      const a = rand() * 6.28, d = 1.8 + rand() * 2, cx = x + Math.cos(a) * d, cz = z + Math.sin(a) * d;
+      if (!reserved(cx, cz, 0.5)) list.push({ x: cx, z: cz, s: 0.5 + rand() * 0.5, hollow: false, kind: "sapling" });
+    }
   }
   return list.filter((t) => t.z > -60 || Math.abs(t.x - Math.sin((t.z + 64) * 0.07) * 5) > 13);
 })();

@@ -1,3 +1,5 @@
+import "./gfx/atmosphere";
+import { Drift } from "./gfx/drift";
 // Сборка мира: поверхность, норы, свет и атмосфера.
 import { useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
@@ -245,8 +247,8 @@ function Atmosphere({ graphics, surface, cave }: { graphics: string; surface: Re
     const fog = scene.fog as THREE.Fog | null;
     if (fog) {
       fog.color.copy(under ? CAVE_FOG : FOG_COLOR);
-      fog.near = under ? 9 : 40;
-      fog.far = under ? 60 : 430;
+      fog.near = under ? 9 : 24;
+      fog.far = under ? 60 : 340;
     }
     if (hemi.current) hemi.current.intensity = under ? 1.15 : (0.4 - day.night * 0.1) * (1 - overcast * 0.15);
     // тёплый «свет грибов» рядом с героем, чтобы в норах всё читалось
@@ -296,6 +298,7 @@ export function World({ graphics }: { graphics: string }) {
       <group ref={surface}>
         <Terrain graphics={graphics} />
         <Litter count={graphics === "low" ? 500 : graphics === "medium" ? 1300 : 3000} />
+        <Drift graphics={graphics} />
         <Flora graphics={graphics} />
         <Biomes graphics={graphics} />
         <group userData={{ noFade: true }}><Villagers /></group>

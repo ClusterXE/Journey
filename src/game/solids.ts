@@ -3,13 +3,14 @@
 import { PATHS_CLEAR, PROPS } from "./world";
 import { trailDist, REWARDS } from "./trails";
 import { LOOT } from "./extras";
+import { COURSES } from "./landforms";
 import { rng } from "./noise";
 
 export type Solid = "bank_a" | "bank_b" | "bank_c" | "ledge_rock" | "ledge_root" | "rock_m" | "stump_us";
 export const SOLIDS: { kind: Solid; x: number; z: number; ry: number; w: number }[] = [];
 const r = rng(4242);
 const free = (x: number, z: number) =>
-  PATHS_CLEAR(x, z) && trailDist(x, z) > 4 && [...LOOT, ...REWARDS.map((q) => q.on)].every((q) => Math.hypot(q.x - x, q.z - z) > 3);
+  PATHS_CLEAR(x, z) && COURSES.every((c) => c.every((p) => Math.hypot(p.x - x, p.z - z) > 4)) && trailDist(x, z) > 4 && [...LOOT, ...REWARDS.map((q) => q.on)].every((q) => Math.hypot(q.x - x, q.z - z) > 3);
 
 // [модель, штук, ширина, у края карты]
 for (const [kind, n, width, edge] of [

@@ -13,11 +13,13 @@ import { SUN_DIR } from "./gfx/env";
 import { day } from "./DaySky";
 
 // Финальный проход: вся цветовая работа идёт в линейном HDR, затем ACES Filmic → sRGB → лёгкий грейд.
+const fwd = new THREE.Vector3(), ndc = new THREE.Vector3();
+
 const FilmicShader = {
-  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uExposure: { value: 1.05 }, uCave: { value: 0 }, uSharp: { value: 0.16 } },
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uExposure: { value: 1.05 }, uCave: { value: 0 }, uSharp: { value: 0.16 }, uSun: { value: new THREE.Vector3() } },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float uTime, uExposure, uCave, uSharp; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float uTime, uExposure, uCave, uSharp; uniform vec3 uSun; varying vec2 vUv;
     // RRT + ODT (аппроксимация Стивена Хилла) — те же матрицы, что в THREE.ACESFilmicToneMapping
     const mat3 ACES_IN = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
     const mat3 ACES_OUT = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
@@ -35,6 +37,17 @@ const FilmicShader = {
       vec3 lo = min(c, min(min(n, s), min(e, w))), hi = max(c, max(max(n, s), max(e, w)));
       c = clamp(c + (c * 4.0 - n - s - e - w) * uSharp, max(lo, 0.0), max(hi, 0.0));
       vec2 d = vUv - 0.5;
+      // лучи сквозь кроны: радиальный сбор ярких участков в сторону солнца
+      if (uSun.z > 0.001) {
+        vec2 stp = (uSun.xy - vUv) / 32.0, p = vUv + stp * fract(sin(dot(vUv, vec2(41.3, 289.1))) * 43758.5);
+        vec3 rays = vec3(0.0); float k = 1.0;
+        for (int i = 0; i < 32; i++) {
+          vec3 t = texture2D(tDiffuse, p).rgb;
+          rays += t * smoothstep(0.7, 2.2, dot(t, vec3(0.3, 0.6, 0.1))) * k;
+          p += stp; k *= 0.95;
+        }
+        c += min(rays / 16.0, vec3(1.5)) * vec3(1.0, 0.82, 0.55) * uSun.z;
+      }
       // в HDR: экспозиция, виньетка объектива и мягкий контраст вокруг среднего серого
       c *= uExposure * (1.0 - dot(d, d) * 0.6);
       c = 0.18 * pow(c / 0.18, vec3(1.04));
@@ -321,6 +334,12 @@ function Composer({ graphics }: { graphics: string }) {
     // экспозицию задаёт Atmosphere; в гротах глаз «привыкает» чуть сильнее
     u.uExposure.value = st.gl.toneMappingExposure * (cave ? 1.12 : 1) * (fx.taa ? 1.1 : 1); // ультра с GI и AO чуть темнее — поднимаем
     u.uCave.value = cave ? 1 : 0;
+    // положение солнца на экране; за спиной и под землёй лучей нет
+    st.camera.getWorldDirection(fwd);
+    const facing = fwd.dot(SUN_DIR);
+    ndc.copy(st.camera.position).addScaledVector(SUN_DIR, 100).project(st.camera);
+    u.uSun.value.set(ndc.x * 0.5 + 0.5, ndc.y * 0.5 + 0.5,
+      cave || graphics === "low" ? 0 : THREE.MathUtils.smoothstep(facing, 0.15, 0.75) * 0.42 * day.light);
     fx.taa?.jitter();
     fx.composer.render();
   }, 1);
